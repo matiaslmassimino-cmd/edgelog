@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { fetchPublicDataBySlug } from '../lib/sync'
-import { rOf, calcMetrics, calcPersonalSummary, splitPersonal, isQuality, calcExpectancyCI, calcExecutionSplit, fmtR, calcMaxDD, calcFundedSummary, calcFundedGrowth, calcEvaluationStats, calcConsistency, buildEquityCurve, calcStreaks, calcSetups, parseFecha, calcPeriodReturns, calcPeriodStats } from '../lib/metrics'
+import { rOf, calcMetrics, calcPersonalSummary, splitPersonal, isQuality, calcExpectancyCI, calcExecutionSplit, fmtR, calcMaxDD, calcFundedSummary, calcFundedGrowth, calcEvaluationStats, calcConsistency, buildEquityCurve, calcStreaks, calcSetups, parseFecha, calcPeriodReturns, calcPeriodStats, calcSimulatedAccount } from '../lib/metrics'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts'
 
 const C = { bg: '#0B0F17', card: '#111827', line: '#1E2A3A', mute: '#4A6080', text: '#E2E8F0', soft: '#94A3B8', blue: '#3B82F6', blueL: '#60A5FA', gold: '#FBBF24', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' }
@@ -73,6 +73,7 @@ export default function Public() {
   const funded = calcFundedSummary(trades, accounts)
   const pMonths = calcPeriodReturns(trades, accounts, { scope: 'funded', by: 'month' })
   const pStats = calcPeriodStats(pMonths)
+  const sim = calcSimulatedAccount(trades, accounts, 'funded')
   const pWeeks = calcPeriodStats(calcPeriodReturns(trades, accounts, { scope: 'funded', by: 'week' }))
   const growth = calcFundedGrowth(trades, accounts)
   const evals = calcEvaluationStats(accounts)
@@ -187,6 +188,7 @@ export default function Public() {
                 {[
                   ['Rentabilidad acumulada', growth ? sgn(growth.retAvg, 2) + '%' : '—', (growth?.retAvg || 0) >= 0 ? C.green : C.red],
                   ['Promedio mensual', pStats ? sgn(pStats.avg, 2) + '%' : '—', (pStats?.avg || 0) >= 0 ? C.green : C.red],
+                  ...(sim ? [['Cuenta simulada (1 capital)', sgn(sim.compound, 2) + '%', sim.compound >= 0 ? C.green : C.red]] : []),
                   ['Semanas positivas', pWeeks ? `${pWeeks.pos} de ${pWeeks.n} (${pWeeks.posPct}%)` : '—', C.text],
                   ['Win rate · Profit factor', `${funded.m.wr ?? '—'}% · ${funded.m.pf?.toFixed(2) ?? '—'}`, C.text],
                 ].map(([k, v, c]) => (
@@ -194,7 +196,7 @@ export default function Public() {
                     <span style={{ color: C.soft }}>{k}</span><b style={{ color: c }}>{v}</b>
                   </div>
                 ))}
-                <div style={{ fontSize: 11, color: C.mute, marginTop: 10, lineHeight: 1.5 }}>Riesgo de 1–1,5% por operación. Cada trade se mide sobre el tamaño original de la cuenta (sin interés compuesto).</div>
+                <div style={{ fontSize: 11, color: C.mute, marginTop: 10, lineHeight: 1.5 }}>Riesgo de 1–1,5% por operación. Cada trade se mide sobre el tamaño original de la cuenta (sin interés compuesto). La "cuenta simulada" aplica cada setup, una sola vez, sobre un único saldo compuesto.</div>
               </Card>
               <Card>
                 <div style={{ fontSize: 10, color: C.mute, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 6 }}>Crecimiento del capital fondeado</div>
