@@ -13,23 +13,27 @@ import TrackRecordPage from './TrackRecordPage'
 import ReglasPage from './ReglasPage'
 import AjustesPage from './AjustesPage'
 import RendimientoPage from './RendimientoPage'
+import EconomiaPage from './EconomiaPage'
 import CapitalPropioPage from './CapitalPropioPage'
 
 const NAV = [
   { group: null, items: [
-    { id: 'dashboard', icon: '◈', label: 'Dashboard' },
+    { id: 'dashboard', icon: '◈', label: 'Inicio' },
     { id: 'diario', icon: '✦', label: 'Diario de hoy' },
+  ]},
+  { group: 'Resultados', items: [
+    { id: 'rendimiento', icon: '◉', label: 'Rendimiento' },
+    { id: 'economia', icon: '$', label: 'Economía del negocio' },
+    { id: 'propio', icon: '◎', label: 'Capital propio' },
+  ]},
+  { group: 'Análisis', items: [
+    { id: 'periodos', icon: '◫', label: 'Operativa y disciplina' },
+    { id: 'historial', icon: '▸', label: 'Historial' },
   ]},
   { group: 'Gestión', items: [
     { id: 'cuentas', icon: '⚡', label: 'Mis cuentas' },
-    { id: 'fondeadas', icon: '$', label: 'Retiros y fondeo' },
+    { id: 'fondeadas', icon: '↧', label: 'Retiros y fondeo' },
     { id: 'calc', icon: '◇', label: 'Calculadora' },
-  ]},
-  { group: 'Análisis', items: [
-    { id: 'historial', icon: '▸', label: 'Historial' },
-    { id: 'periodos', icon: '◫', label: 'Rendimiento general' },
-    { id: 'rendimiento', icon: '◉', label: 'Rendimiento fondeadas' },
-    { id: 'propio', icon: '◎', label: 'Capital propio' },
   ]},
   { group: 'Mostrar', items: [
     { id: 'track', icon: '▣', label: 'Track Record' },
@@ -102,7 +106,7 @@ export default function AppShell({ session }) {
       </aside>
 
       <main className="main-content">
-        {active === 'dashboard'   && <Dashboard ctx={ctx} />}
+        {active === 'dashboard'   && <Dashboard ctx={ctx} go={setActive} />}
         {active === 'diario'      && <DiarioPage ctx={ctx} />}
         {active === 'cuentas'     && <CuentasPage ctx={ctx} />}
         {active === 'fondeadas'   && <FondeadasPage ctx={ctx} />}
@@ -110,6 +114,7 @@ export default function AppShell({ session }) {
         {active === 'historial'   && <HistorialPage ctx={ctx} />}
         {active === 'periodos'    && <PeriodosPage ctx={ctx} />}
         {active === 'rendimiento' && <RendimientoPage ctx={ctx} />}
+        {active === 'economia' && <EconomiaPage ctx={ctx} />}
         {active === 'propio' && <CapitalPropioPage ctx={ctx} />}
         {active === 'track'       && <TrackRecordPage ctx={ctx} />}
         {active === 'reglas'      && <ReglasPage ctx={ctx} />}

@@ -58,7 +58,10 @@ export async function saveAccount(userId, acc) {
     riesgo: acc.riesgo || null, nota: acc.nota || '',
     status: acc.status || 'active', parent: acc.parent || null, child: acc.child || null
   }
-  const { error } = await supabase.from('accounts').upsert(row)
+  const extra = { costo: acc.costo ? parseFloat(acc.costo) : null, fecha_compra: acc.fecha_compra || null }
+  let { error } = await supabase.from('accounts').upsert({ ...row, ...extra })
+  // Si todavía no existen las columnas costo/fecha_compra en la base, guarda igual el resto.
+  if (error && /costo|fecha_compra/.test(error.message || '')) ({ error } = await supabase.from('accounts').upsert(row))
   if (error) throw error
 }
 
