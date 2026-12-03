@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
-import { calcPeriodReturns, calcPeriodStats, calcFundedGrowth, scopeAccounts, isClosed, fmtR } from '../lib/metrics'
+import { calcSimulatedAccount, calcPeriodReturns, calcPeriodStats, calcFundedGrowth, scopeAccounts, isClosed, fmtR } from '../lib/metrics'
 import { pct, usd, usdPlain, tone, toneBg } from '../components/Pct'
 
 const tip = { background: '#1A2235', border: '1px solid #2A3A52', borderRadius: 8, fontSize: 11, color: '#E2E8F0' }
@@ -20,6 +20,7 @@ export default function RendimientoPage({ ctx }) {
   const mStats = calcPeriodStats(months), wStats = calcPeriodStats(weeks)
   const growth = scope === 'funded' ? calcFundedGrowth(trades, accounts) : null
   const accs = scopeAccounts(accounts, scope)
+  const sim = calcSimulatedAccount(trades, accounts, scope)
   const totalUsd = months.reduce((s, m) => s + m.usd, 0)
   // semanas que pertenecen a un mes: las que empiezan dentro del mes
   const inMonth = m => weeks.filter(w => w.key >= m.key && w.key <= m.key + 30 && new Date(w.key * 86400000).getUTCMonth() === new Date(m.key * 86400000).getUTCMonth())
@@ -51,6 +52,31 @@ export default function RendimientoPage({ ctx }) {
         <div className="kpi"><div className="kl">Promedio semanal</div><div className="kv" style={{ color: tone(wStats?.avg) }}>{pct(wStats?.avg)}</div><div className="ks">mediana {pct(wStats?.med)} · {wStats ? `${wStats.pos}/${wStats.n} semanas positivas` : '—'}</div></div>
         <div className="kpi"><div className="kl">Rango mensual</div><div className="kv" style={{ fontSize: 20 }}>{mStats ? `${pct(mStats.worst.pct, 1)} a ${pct(mStats.best.pct, 1)}` : '—'}</div><div className="ks">peor y mejor mes cerrado</div></div>
       </div>
+
+      {sim && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-title">Cuenta simulada · como si operaras un solo capital</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 14, marginBottom: 12 }}>
+            <div><div className="kl" style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.1em' }}>Rentabilidad (compuesta)</div><div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28, color: tone(sim.compound) }}>{pct(sim.compound)}</div></div>
+            <div><div className="kl" style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.1em' }}>Sumando % (sin componer)</div><div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28, color: tone(sim.simple) }}>{pct(sim.simple)}</div></div>
+            <div><div className="kl" style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.1em' }}>Caída máxima</div><div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28, color: 'var(--amber)' }}>−{sim.maxDD}%</div></div>
+            <div><div className="kl" style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.1em' }}>Por setup</div><div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28 }}>{pct(sim.avgSetup)}</div><div style={{ fontSize: 11, color: 'var(--text3)' }}>{sim.setups} setups · {sim.wr}% ganadores</div></div>
+          </div>
+          <ResponsiveContainer width="100%" height={170}>
+            <AreaChart data={sim.points}>
+              <defs><linearGradient id="gsim" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#22C55E" stopOpacity={.28} /><stop offset="95%" stopColor="#22C55E" stopOpacity={0} /></linearGradient></defs>
+              <XAxis dataKey="fecha" tick={{ fontSize: 9, fill: '#4A6080' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 9, fill: '#4A6080' }} tickLine={false} axisLine={false} tickFormatter={v => v + '%'} />
+              <Tooltip contentStyle={tip} formatter={v => [pct(v), 'Cuenta simulada']} />
+              <Area type="monotone" dataKey="pct" stroke="#22C55E" strokeWidth={2} fill="url(#gsim)" dot={false} />
+            </AreaChart>
+          </ResponsiveContainer>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+            {sim.months.map(m => <span key={m.key} style={{ fontSize: 11.5, padding: '4px 9px', borderRadius: 6, background: toneBg(m.pct), color: tone(m.pct) }}>{m.label} <b>{pct(m.pct)}</b></span>)}
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 10, lineHeight: 1.6 }}>Cada setup cuenta una sola vez (si lo tomaste en varias cuentas, se promedia) y suma o resta su % de un saldo único. Así se lee igual que una cuenta propia: es el rendimiento de tu forma de operar, independiente del tamaño de cada cuenta.</div>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 12, padding: 0, overflow: 'hidden' }}>
         <div className="card-title" style={{ padding: '16px 20px 0' }}>Calendario de rendimiento · tocá un mes para ver sus semanas</div>

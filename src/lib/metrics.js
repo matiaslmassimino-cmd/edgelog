@@ -905,3 +905,34 @@ export function calcBusiness(trades, accounts, withdrawals) {
     nFunded, nChallenges, nCosted: costed.length, missing, months, ledger
   }
 }
+
+// ── CUENTA SIMULADA (un solo capital) ─────────────────────────────────────
+// "Si operaras UNA cuenta y cada setup sumara o restara su % del saldo". Un setup operado en varias cuentas
+// es una sola decisión: su % es el promedio de las cuentas donde se tomó. Compone (saldo × (1 + %)), como una cuenta real.
+export function calcSimulatedAccount(trades, accounts, scope = 'funded') {
+  const ids = new Set(scopeAccounts(accounts, scope).map(a => String(a.id)))
+  const ts = trades.filter(t => isClosed(t) && ids.has(String(t.cid)) && parseFecha(t.fecha))
+  if (!ts.length) return null
+  const sets = calcSetups(ts).map(g => ({ fecha: g.fecha, d: parseFecha(g.fecha), p: g.trades.reduce((s, t) => s + (t.r_pnl || 0), 0) / g.trades.length }))
+  sets.sort((a, b) => a.d - b.d)
+  let bal = 100, peak = 100, maxDD = 0, simple = 0
+  const points = [{ fecha: 'Inicio', pct: 0 }]
+  const mKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  const months = new Map()
+  sets.forEach(s => {
+    const k = mKey(s.d); if (!months.has(k)) months.set(k, { start: bal, end: bal, n: 0 })
+    bal *= 1 + s.p / 100; simple += s.p
+    const m = months.get(k); m.end = bal; m.n++
+    if (bal > peak) peak = bal
+    maxDD = Math.max(maxDD, (peak - bal) / peak * 100)
+    points.push({ fecha: s.fecha, pct: parseFloat((bal - 100).toFixed(2)) })
+  })
+  const ps = sets.map(s => s.p)
+  return {
+    setups: sets.length, simple: parseFloat(simple.toFixed(2)), compound: parseFloat((bal - 100).toFixed(2)),
+    maxDD: parseFloat(maxDD.toFixed(2)), points,
+    avgSetup: parseFloat((simple / sets.length).toFixed(3)),
+    wr: Math.round(ps.filter(p => p > 0.0001).length / Math.max(1, ps.filter(p => Math.abs(p) > 0.0001).length) * 100),
+    months: [...months.entries()].sort().map(([k, m]) => ({ key: k, label: `${MESES[parseInt(k.slice(5)) - 1]} ${k.slice(2, 4)}`, pct: parseFloat(((m.end / m.start - 1) * 100).toFixed(2)), n: m.n }))
+  }
+}
