@@ -137,7 +137,7 @@ export default function Public() {
           <div className="p-grid4" style={{ marginTop: 32 }}>
             {[
               hasFunded && { l: 'Capital fondeado', v: '$' + funded.capital.toLocaleString('es-AR'), s: `${funded.accounts} cuentas activas`, c: C.gold },
-              hasFunded && growth && { l: 'Rentabilidad acumulada', v: sgn(growth.retAvg, 2) + '%', s: `sobre el capital promedio operado ($${growth.avgCap.toLocaleString('es-AR')}), sin compuesto`, c: growth.retAvg >= 0 ? C.green : C.red },
+              hasFunded && sim && { l: 'Rentabilidad', v: sgn(sim.compound, 2) + '%', s: `como una sola cuenta · caída máx. −${sim.maxDD}%`, c: sim.compound >= 0 ? C.green : C.red },
               pStats && { l: 'Promedio mensual', v: sgn(pStats.avg, 2) + '%', s: `mediana ${sgn(pStats.med, 2)}% · semanal ${pWeeks ? sgn(pWeeks.avg, 2) + '%' : '—'}`, c: pStats.avg >= 0 ? C.green : C.red },
               pStats && { l: 'Meses positivos', v: `${pStats.pos} de ${pStats.n}`, s: `mejor ${sgn(pStats.best.pct, 2)}% · peor ${sgn(pStats.worst.pct, 2)}%`, c: C.text },
             ].filter(Boolean).map(s => (
@@ -167,15 +167,15 @@ export default function Public() {
         </Section>
 
         {/* Resultados */}
-        <Section title="Resultados" sub={growth ? "Rentabilidad acumulada de las cuentas fondeadas sobre su capital vigente en cada momento, sin interés compuesto." : "Resultado acumulado en R, sumando todas las cuentas desde el primer trade."}>
+        <Section title="Resultados" sub={sim ? "Rentabilidad acumulada de la operativa en cuentas fondeadas, como si fuera una sola cuenta: cada setup suma o resta su % del saldo." : "Resultado acumulado en R, sumando todas las cuentas desde el primer trade."}>
           <Card style={{ padding: '16px 12px 8px' }}>
             <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={growth ? growth.points.map(p => ({ fecha: p.fecha, pnl: parseFloat((p.usd / p.capital * 100).toFixed(2)) })) : equity}>
+              <AreaChart data={sim ? sim.points.map(p => ({ fecha: p.fecha, pnl: p.pct })) : equity}>
                 <defs><linearGradient id="gEq" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.blue} stopOpacity={0.3} /><stop offset="95%" stopColor={C.blue} stopOpacity={0} /></linearGradient></defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" />
                 <XAxis dataKey="fecha" tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + (growth ? '%' : 'R')} />
-                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + (growth ? '%' : 'R'), 'Acumulado']} labelStyle={{ color: C.blueL, fontWeight: 600 }} />
+                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + (sim ? '%' : 'R')} />
+                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + (sim ? '%' : 'R'), 'Acumulado']} labelStyle={{ color: C.blueL, fontWeight: 600 }} />
                 <Area type="monotone" dataKey="pnl" stroke={C.blue} strokeWidth={2.5} fill="url(#gEq)" dot={false} />
               </AreaChart>
             </ResponsiveContainer>
@@ -186,9 +186,9 @@ export default function Public() {
               <Card style={{ borderColor: '#92400E', background: 'linear-gradient(135deg,#1A1400,#111827)' }}>
                 <div style={{ fontSize: 10, color: C.gold, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 10 }}>Cuentas fondeadas · {funded.n} trades</div>
                 {[
-                  ['Rentabilidad acumulada', growth ? sgn(growth.retAvg, 2) + '%' : '—', (growth?.retAvg || 0) >= 0 ? C.green : C.red],
+                  ['Rentabilidad (como una cuenta)', sim ? sgn(sim.compound, 2) + '%' : '—', (sim?.compound || 0) >= 0 ? C.green : C.red],
                   ['Promedio mensual', pStats ? sgn(pStats.avg, 2) + '%' : '—', (pStats?.avg || 0) >= 0 ? C.green : C.red],
-                  ...(sim ? [['Cuenta simulada (1 capital)', sgn(sim.compound, 2) + '%', sim.compound >= 0 ? C.green : C.red]] : []),
+                  ['Caída máxima', sim ? '−' + sim.maxDD + '%' : '—', C.amber],
                   ['Semanas positivas', pWeeks ? `${pWeeks.pos} de ${pWeeks.n} (${pWeeks.posPct}%)` : '—', C.text],
                   ['Win rate · Profit factor', `${funded.m.wr ?? '—'}% · ${funded.m.pf?.toFixed(2) ?? '—'}`, C.text],
                 ].map(([k, v, c]) => (
@@ -196,7 +196,7 @@ export default function Public() {
                     <span style={{ color: C.soft }}>{k}</span><b style={{ color: c }}>{v}</b>
                   </div>
                 ))}
-                <div style={{ fontSize: 11, color: C.mute, marginTop: 10, lineHeight: 1.5 }}>Riesgo de 1–1,5% por operación. Cada trade se mide sobre el tamaño original de la cuenta (sin interés compuesto). La "cuenta simulada" aplica cada setup, una sola vez, sobre un único saldo compuesto.</div>
+                <div style={{ fontSize: 11, color: C.mute, marginTop: 10, lineHeight: 1.5 }}>Riesgo de 1–1,5% por operación. Si un setup se tomó en varias cuentas cuenta una sola vez (promedio de su %).</div>
               </Card>
               <Card>
                 <div style={{ fontSize: 10, color: C.mute, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 6 }}>Crecimiento del capital fondeado</div>
@@ -210,7 +210,7 @@ export default function Public() {
                         <Area type="stepAfter" dataKey="capital" stroke={C.gold} strokeWidth={2} fill={C.gold} fillOpacity={0.15} dot={false} />
                       </AreaChart>
                     </ResponsiveContainer>
-                    <div style={{ fontSize: 11, color: C.mute, lineHeight: 1.5 }}>Cada escalón es una cuenta fondeada nueva. Sobre el capital promedio operado (${growth.avgCap.toLocaleString('es-AR')}) el retorno es <b style={{ color: C.green }}>{sgn(growth.retAvg, 2)}%</b>.</div>
+                    <div style={{ fontSize: 11, color: C.mute, lineHeight: 1.5 }}>Cada escalón es una cuenta fondeada que se suma; baja cuando una cuenta se pierde o se cierra.</div>
                   </>
                 ) : <div style={{ fontSize: 12, color: C.mute }}>Sin datos suficientes.</div>}
               </Card>

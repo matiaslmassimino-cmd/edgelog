@@ -43,7 +43,7 @@ export default function Dashboard({ ctx, go }) {
         {[['funded', 'Fondeadas'], ['challenge', 'Challenges'], ['all', 'Todas']].map(([v, l]) => (
           <button key={v} className={`chip ${scope === v ? 'active-blue' : ''}`} onClick={() => setScope(v)}>{l}</button>
         ))}
-        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text3)', alignSelf: 'center' }}>% sobre el capital que estaba operando en cada período{base ? ` (hoy ${usdPlain(base)})` : ''}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text3)', alignSelf: 'center' }}>% = tu operativa como si fuera una sola cuenta · $ = dinero real en tus cuentas</span>
       </div>
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))' }}>
