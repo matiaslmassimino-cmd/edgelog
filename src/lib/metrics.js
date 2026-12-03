@@ -806,3 +806,102 @@ export function calcPersonalSummary(trades, accounts) {
     m: calcMetrics(pt), points, trades: pt
   }
 }
+
+// ── RENDIMIENTO EN % Y $ POR PERÍODO ──────────────────────────────────────
+// Cada trade vale r_pnl % del tamaño de SU cuenta → $ = r_pnl/100 × capital. Sin interés compuesto.
+// % del período = $ del período ÷ capital operativo vigente en ese período (cuentas que ya habían empezado a operar
+// y todavía no terminaron). Así un mes con $70k operando no se compara contra $10k.
+const MS_DAY = 86400000
+const dayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / MS_DAY)
+const dayToDate = n => new Date(n * MS_DAY)
+const fmtDay = n => { const x = dayToDate(n); return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')}/${x.getUTCFullYear()}` }
+const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const mondayOf = n => { const wd = (dayToDate(n).getUTCDay() + 6) % 7; return n - wd } // lunes de la semana de ese día
+
+export const scopeAccounts = (accounts, scope) =>
+  accounts.filter(a => scope === 'funded' ? a.type === 'funded' : scope === 'challenge' ? a.type === 'challenge' : (a.type === 'funded' || a.type === 'challenge'))
+
+// by: 'day' | 'week' | 'month'. Devuelve períodos ordenados (sin huecos) con usd, pct, base, r, n, w, l.
+export function calcPeriodReturns(trades, accounts, { scope = 'funded', by = 'month' } = {}) {
+  const accs = scopeAccounts(accounts, scope)
+  const cap = new Map(accs.map(a => [String(a.id), a.capital || 0]))
+  const ts = trades.filter(t => isClosed(t) && cap.has(String(t.cid)) && parseFecha(t.fecha))
+  if (!ts.length) return []
+  const today = dayNum(new Date())
+  const info = accs.map(a => {
+    const ds = ts.filter(t => String(t.cid) === String(a.id)).map(t => dayNum(parseFecha(t.fecha)))
+    if (!ds.length) return null
+    const ended = ['completed', 'closed', 'perdida'].includes(a.status)
+    return { id: String(a.id), cap: a.capital || 0, start: Math.min(...ds), end: ended ? Math.max(...ds) : null }
+  }).filter(Boolean)
+  const startOf = d => by === 'day' ? d : by === 'week' ? mondayOf(d) : (() => { const x = dayToDate(d); return Math.floor(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1) / MS_DAY) })()
+  const endOf = s => by === 'day' ? s : by === 'week' ? s + 6 : (() => { const x = dayToDate(s); return Math.floor(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 1) / MS_DAY) - 1 })()
+  const nextStart = s => endOf(s) + 1
+  const first = startOf(Math.min(...ts.map(t => dayNum(parseFecha(t.fecha)))))
+  const buckets = new Map()
+  ts.forEach(t => {
+    const s = startOf(dayNum(parseFecha(t.fecha)))
+    const b = buckets.get(s) || { usd: 0, r: 0, n: 0, w: 0, l: 0, be: 0, days: new Set() }
+    b.usd += (t.r_pnl || 0) / 100 * (cap.get(String(t.cid)) || 0)
+    b.r += rOf(t) || 0; b.n++
+    if (t.resultado === 'Win') b.w++; else if (t.resultado === 'Loss') b.l++; else b.be++
+    b.days.add(dayNum(parseFecha(t.fecha)))
+    buckets.set(s, b)
+  })
+  const out = []
+  for (let s = first; s <= Math.max(today, ...buckets.keys()); s = nextStart(s)) {
+    const e = endOf(s)
+    const b = buckets.get(s) || { usd: 0, r: 0, n: 0, w: 0, l: 0, be: 0, days: new Set() }
+    const base = info.filter(i => i.start <= e && (i.end === null || i.end >= s)).reduce((x, i) => x + i.cap, 0)
+    const d = dayToDate(s)
+    const label = by === 'month' ? `${MESES[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}` : by === 'week' ? `${fmtDay(s).slice(0, 5)}` : fmtDay(s).slice(0, 5)
+    out.push({ key: s, label, from: fmtDay(s), to: fmtDay(e), usd: Math.round(b.usd), base, pct: base > 0 ? parseFloat((b.usd / base * 100).toFixed(2)) : 0, r: parseFloat(b.r.toFixed(2)), n: b.n, w: b.w, l: b.l, be: b.be, daysTraded: b.days.size, current: today >= s && today <= e })
+  }
+  return out
+}
+
+// Resumen "hoy / semana / mes / acumulado" para el Inicio.
+export function calcPeriodNow(trades, accounts, scope = 'funded') {
+  const pick = by => { const p = calcPeriodReturns(trades, accounts, { scope, by }); return p.find(x => x.current) || { usd: 0, pct: 0, n: 0, r: 0, base: p.length ? p[p.length - 1].base : 0 } }
+  const month = calcPeriodReturns(trades, accounts, { scope, by: 'month' })
+  const all = month.reduce((s, x) => ({ usd: s.usd + x.usd, n: s.n + x.n, r: s.r + x.r }), { usd: 0, n: 0, r: 0 })
+  const g = scope === 'funded' ? calcFundedGrowth(trades, accounts) : null
+  return { day: pick('day'), week: pick('week'), month: pick('month'), total: { ...all, pct: g ? g.retAvg : null, avgCap: g ? g.avgCap : null }, months: month }
+}
+
+// Resumen estadístico de los períodos cerrados (para "¿cuánto puedo esperar por semana/mes?").
+export function calcPeriodStats(periods) {
+  const cl = periods.filter(p => !p.current && p.n > 0)
+  if (!cl.length) return null
+  const pcts = cl.map(p => p.pct).sort((a, b) => a - b)
+  const avg = pcts.reduce((s, v) => s + v, 0) / pcts.length
+  const med = pcts.length % 2 ? pcts[(pcts.length - 1) / 2] : (pcts[pcts.length / 2 - 1] + pcts[pcts.length / 2]) / 2
+  const pos = cl.filter(p => p.pct > 0).length
+  return { n: cl.length, avg: parseFloat(avg.toFixed(2)), med: parseFloat(med.toFixed(2)), best: cl.reduce((a, b) => b.pct > a.pct ? b : a), worst: cl.reduce((a, b) => b.pct < a.pct ? b : a), pos, posPct: Math.round(pos / cl.length * 100) }
+}
+
+// ── ECONOMÍA DEL NEGOCIO ($ neto) ─────────────────────────────────────────
+// Ingreso real = lo cobrado (payouts). Costo = lo que pagaste por challenges/resets (campo `costo` de cada cuenta).
+// Pendiente = lo que ya generaste en el ciclo actual y todavía no cobraste (no cuenta como ingreso hasta cobrarlo).
+export function calcBusiness(trades, accounts, withdrawals) {
+  const ledger = calcFundedLedger(trades, accounts, withdrawals)
+  const costed = accounts.filter(a => (a.costo || 0) > 0)
+  const costo = accounts.reduce((s, a) => s + (parseFloat(a.costo) || 0), 0)
+  const missing = accounts.filter(a => a.type !== 'personal' && !(parseFloat(a.costo) > 0))
+  const cobrado = Math.round(Object.values(withdrawals).flat().reduce((s, w) => s + (w.usd || 0), 0)) // todo lo cobrado, aunque la cuenta ya no exista
+  const neto = cobrado - costo
+  const nFunded = accounts.filter(a => a.type === 'funded').length
+  const nChallenges = accounts.filter(a => a.type === 'challenge').length
+  // Mensual: cobrado por fecha del retiro; costo por fecha de compra (si la cargaste).
+  const m = {}
+  const key = f => { const d = parseFecha(f); return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : null }
+  Object.values(withdrawals).flat().forEach(w => { const k = key(w.fecha); if (k) { m[k] = m[k] || { cobrado: 0, costo: 0 }; m[k].cobrado += w.usd || 0 } })
+  accounts.forEach(a => { const k = a.fecha_compra && key(a.fecha_compra); if (k && a.costo > 0) { m[k] = m[k] || { cobrado: 0, costo: 0 }; m[k].costo += parseFloat(a.costo) } })
+  const months = Object.keys(m).sort().map(k => ({ key: k, label: `${MESES[parseInt(k.slice(5)) - 1]} ${k.slice(2, 4)}`, cobrado: Math.round(m[k].cobrado), costo: Math.round(m[k].costo), neto: Math.round(m[k].cobrado - m[k].costo) }))
+  return {
+    cobrado, pendiente: ledger.pendiente, costo: Math.round(costo), neto: Math.round(neto), netoConPendiente: Math.round(neto + ledger.pendiente),
+    roi: costo > 0 ? parseFloat((neto / costo * 100).toFixed(0)) : null,
+    costoPorFondeada: nFunded > 0 && costo > 0 ? Math.round(costo / nFunded) : null,
+    nFunded, nChallenges, nCosted: costed.length, missing, months, ledger
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { fetchPublicDataBySlug } from '../lib/sync'
-import { rOf, calcMetrics, calcPersonalSummary, splitPersonal, isQuality, calcExpectancyCI, calcExecutionSplit, fmtR, calcMaxDD, calcFundedSummary, calcFundedGrowth, calcEvaluationStats, calcConsistency, buildEquityCurve, calcStreaks, calcSetups, parseFecha } from '../lib/metrics'
+import { rOf, calcMetrics, calcPersonalSummary, splitPersonal, isQuality, calcExpectancyCI, calcExecutionSplit, fmtR, calcMaxDD, calcFundedSummary, calcFundedGrowth, calcEvaluationStats, calcConsistency, buildEquityCurve, calcStreaks, calcSetups, parseFecha, calcPeriodReturns, calcPeriodStats } from '../lib/metrics'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts'
 
 const C = { bg: '#0B0F17', card: '#111827', line: '#1E2A3A', mute: '#4A6080', text: '#E2E8F0', soft: '#94A3B8', blue: '#3B82F6', blueL: '#60A5FA', gold: '#FBBF24', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' }
@@ -71,6 +71,9 @@ export default function Public() {
   const nSetups = calcSetups(trades).length
   const equity = buildEquityCurve(trades, 'R')
   const funded = calcFundedSummary(trades, accounts)
+  const pMonths = calcPeriodReturns(trades, accounts, { scope: 'funded', by: 'month' })
+  const pStats = calcPeriodStats(pMonths)
+  const pWeeks = calcPeriodStats(calcPeriodReturns(trades, accounts, { scope: 'funded', by: 'week' }))
   const growth = calcFundedGrowth(trades, accounts)
   const evals = calcEvaluationStats(accounts)
   const ddR = calcMaxDD(trades, 'R'), ddPct = calcMaxDD(trades)
@@ -133,9 +136,9 @@ export default function Public() {
           <div className="p-grid4" style={{ marginTop: 32 }}>
             {[
               hasFunded && { l: 'Capital fondeado', v: '$' + funded.capital.toLocaleString('es-AR'), s: `${funded.accounts} cuentas activas`, c: C.gold },
-              hasFunded && { l: 'Rentabilidad fondeadas', v: sgn(funded.pct, 2) + '%', s: `${funded.usd >= 0 ? '+' : '−'}$${Math.abs(funded.usd).toLocaleString('es-AR')} sobre capital, sin compuesto`, c: funded.pct >= 0 ? C.green : C.red },
-              { l: 'Resultado total', v: sgn(g.rSum) + 'R', s: '1R = lo arriesgado por trade', c: g.rSum >= 0 ? C.green : C.red },
-              { l: 'Expectativa', v: g.avgR !== null ? sgn(g.avgR, 2) + 'R' : '—', s: 'ganancia media por trade', c: g.avgR > 0 ? C.green : C.red },
+              hasFunded && growth && { l: 'Rentabilidad acumulada', v: sgn(growth.retAvg, 2) + '%', s: `sobre el capital promedio operado ($${growth.avgCap.toLocaleString('es-AR')}), sin compuesto`, c: growth.retAvg >= 0 ? C.green : C.red },
+              pStats && { l: 'Promedio mensual', v: sgn(pStats.avg, 2) + '%', s: `mediana ${sgn(pStats.med, 2)}% · semanal ${pWeeks ? sgn(pWeeks.avg, 2) + '%' : '—'}`, c: pStats.avg >= 0 ? C.green : C.red },
+              pStats && { l: 'Meses positivos', v: `${pStats.pos} de ${pStats.n}`, s: `mejor ${sgn(pStats.best.pct, 2)}% · peor ${sgn(pStats.worst.pct, 2)}%`, c: C.text },
             ].filter(Boolean).map(s => (
               <div key={s.l}>
                 <div style={{ fontSize: 10, color: 'rgba(96,165,250,.55)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 6 }}>{s.l}</div>
@@ -163,15 +166,15 @@ export default function Public() {
         </Section>
 
         {/* Resultados */}
-        <Section title="Resultados" sub="Resultado acumulado en R, sumando todas las cuentas desde el primer trade.">
+        <Section title="Resultados" sub={growth ? "Rentabilidad acumulada de las cuentas fondeadas sobre su capital vigente en cada momento, sin interés compuesto." : "Resultado acumulado en R, sumando todas las cuentas desde el primer trade."}>
           <Card style={{ padding: '16px 12px 8px' }}>
             <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={equity}>
+              <AreaChart data={growth ? growth.points.map(p => ({ fecha: p.fecha, pnl: parseFloat((p.usd / p.capital * 100).toFixed(2)) })) : equity}>
                 <defs><linearGradient id="gEq" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.blue} stopOpacity={0.3} /><stop offset="95%" stopColor={C.blue} stopOpacity={0} /></linearGradient></defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" />
                 <XAxis dataKey="fecha" tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + 'R'} />
-                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + 'R', 'Acumulado']} labelStyle={{ color: C.blueL, fontWeight: 600 }} />
+                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + (growth ? '%' : 'R')} />
+                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + (growth ? '%' : 'R'), 'Acumulado']} labelStyle={{ color: C.blueL, fontWeight: 600 }} />
                 <Area type="monotone" dataKey="pnl" stroke={C.blue} strokeWidth={2.5} fill="url(#gEq)" dot={false} />
               </AreaChart>
             </ResponsiveContainer>
@@ -182,9 +185,9 @@ export default function Public() {
               <Card style={{ borderColor: '#92400E', background: 'linear-gradient(135deg,#1A1400,#111827)' }}>
                 <div style={{ fontSize: 10, color: C.gold, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 10 }}>Cuentas fondeadas · {funded.n} trades</div>
                 {[
-                  ['Rentabilidad', sgn(funded.pct, 2) + '%', funded.pct >= 0 ? C.green : C.red],
-                  ['Resultado', sgn(funded.m.rSum) + 'R', funded.m.rSum >= 0 ? C.green : C.red],
-                  ['Expectativa', funded.m.avgR !== null ? sgn(funded.m.avgR, 2) + 'R' : '—', C.green],
+                  ['Rentabilidad acumulada', growth ? sgn(growth.retAvg, 2) + '%' : '—', (growth?.retAvg || 0) >= 0 ? C.green : C.red],
+                  ['Promedio mensual', pStats ? sgn(pStats.avg, 2) + '%' : '—', (pStats?.avg || 0) >= 0 ? C.green : C.red],
+                  ['Semanas positivas', pWeeks ? `${pWeeks.pos} de ${pWeeks.n} (${pWeeks.posPct}%)` : '—', C.text],
                   ['Win rate · Profit factor', `${funded.m.wr ?? '—'}% · ${funded.m.pf?.toFixed(2) ?? '—'}`, C.text],
                 ].map(([k, v, c]) => (
                   <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontSize: 13 }}>
@@ -221,17 +224,17 @@ export default function Public() {
             <Stat label="Ganancia media" value={g.avgRR ? '1:' + g.avgRR.toFixed(1) : '—'} sub="del riesgo, en trades ganadores" color={C.green} />
             <Stat label="Caída máxima" value={ddR + 'R'} sub={`${ddPct}% en la peor cuenta`} color={ddPct >= 8 ? C.red : C.amber} />
             <Stat label="Peor racha" value={streaks.maxL + ' setups'} sub="perdedores consecutivos" color={C.amber} />
-            <Stat label="Meses positivos" value={cons.pct !== null ? cons.pct + '%' : '—'} sub={`${cons.months.filter(m => m.positive).length} de ${cons.months.length} (en R)`} color={cons.pct >= 70 ? C.green : C.amber} />
+            <Stat label="Resultado total" value={sgn(g.rSum) + 'R'} sub={`expectativa ${g.avgR !== null ? sgn(g.avgR, 2) : '—'}R por trade (1R = lo arriesgado)`} color={g.rSum >= 0 ? C.green : C.red} />
           </div>
           <Card style={{ marginTop: 12, padding: '14px 16px 6px' }}>
-            <div style={{ fontSize: 10, color: C.mute, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 8 }}>Resultado mensual en R</div>
+            <div style={{ fontSize: 10, color: C.mute, textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 8 }}>Rendimiento mensual de las fondeadas (%)</div>
             <ResponsiveContainer width="100%" height={140}>
-              <BarChart data={monthly}>
+              <BarChart data={pMonths.map(m => ({ name: m.label, r: m.pct }))}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.04)" vertical={false} />
                 <XAxis dataKey="name" tick={{ fontSize: 10, fill: C.mute }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0)} />
-                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + 'R', 'Mes']} cursor={{ fill: 'rgba(255,255,255,.03)' }} />
-                <Bar dataKey="r" radius={[4, 4, 0, 0]}>{monthly.map((m, i) => <Cell key={i} fill={m.r >= 0 ? C.green : C.red} />)}</Bar>
+                <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + '%'} />
+                <Tooltip contentStyle={tip} formatter={v => [sgn(v) + '%', 'Mes']} cursor={{ fill: 'rgba(255,255,255,.03)' }} />
+                <Bar dataKey="r" radius={[4, 4, 0, 0]}>{pMonths.map((m, i) => <Cell key={i} fill={m.pct >= 0 ? C.green : C.red} />)}</Bar>
               </BarChart>
             </ResponsiveContainer>
           </Card>

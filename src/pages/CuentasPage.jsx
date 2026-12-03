@@ -171,6 +171,7 @@ export default function CuentasPage({ ctx }) {
           <div className="g3">
             <div className="fg"><label className="fl">Objetivo (%)</label><input className="fi" type="number" value={form.objetivo} onChange={e => setForm(p => ({ ...p, objetivo: parseFloat(e.target.value) || 8 }))}/></div>
             <div className="fg"><label className="fl">Split (fondeadas)</label><input className="fi" value={form.split} onChange={e => setForm(p => ({ ...p, split: e.target.value }))} placeholder="80/20" /></div>
+            {form.type !== 'personal' && <div className="fg"><label className="fl">Costo pagado (US$)</label><input className="fi" type="number" min="0" value={form.costo || ''} onChange={e => setForm(p => ({ ...p, costo: e.target.value }))} placeholder="Lo que pagaste por esta cuenta/reset" /></div>}
             <div className="fg"><label className="fl">{form.type === 'personal' ? 'Enlace Myfxbook (se muestra en la página pública)' : 'Nota'}</label><input className="fi" value={form.nota} onChange={e => setForm(p => ({ ...p, nota: e.target.value }))} placeholder={form.type === 'personal' ? 'https://www.myfxbook.com/members/...' : 'Opcional...'} /></div>
           </div>
           <button className="btn btn-main" onClick={handleSave} disabled={saving}>{saving ? 'Guardando...' : 'Guardar cuenta'}</button>
