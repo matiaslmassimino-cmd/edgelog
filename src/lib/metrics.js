@@ -254,14 +254,14 @@ export function calcFundedGrowth(trades, accounts) {
   const ids = new Set(fundedAccs.map(a => String(a.id)))
   const ft = trades.filter(t => isClosed(t) && ids.has(String(t.cid)))
   if (!ft.length) return null
-  const day = f => { const d = parseFecha(f); return d ? Math.floor(d.getTime() / 86400000) : null }
+  const day = f => { const d = parseFecha(f); return d ? Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) : null }
   const info = fundedAccs.map(a => {
     const ts = ft.filter(t => String(t.cid) === String(a.id)).map(t => day(t.fecha)).filter(x => x !== null)
     if (!ts.length) return null
     const ended = ['completed', 'closed', 'perdida'].includes(a.status)
     return { a, start: Math.min(...ts), end: ended ? Math.max(...ts) : null, cap: a.capital || 0 }
   }).filter(Boolean)
-  const today = Math.floor(Date.now() / 86400000)
+  const now = new Date(), today = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000)
   const t0 = Math.min(...info.map(i => i.start))
   const events = [...new Set([...ft.map(t => day(t.fecha)), ...info.map(i => i.start), ...info.filter(i => i.end !== null).map(i => i.end), today])].filter(x => x !== null).sort((a, b) => a - b)
   const capAt = d => info.filter(i => i.start <= d && (i.end === null || d <= i.end)).reduce((x, i) => x + i.cap, 0)
@@ -822,6 +822,11 @@ export const scopeAccounts = (accounts, scope) =>
   accounts.filter(a => scope === 'funded' ? a.type === 'funded' : scope === 'challenge' ? a.type === 'challenge' : (a.type === 'funded' || a.type === 'challenge'))
 
 // by: 'day' | 'week' | 'month'. Devuelve períodos ordenados (sin huecos) con usd, pct, base, r, n, w, l.
+// pct = rendimiento de la OPERATIVA en el período, como si fuera una sola cuenta: cada setup suma/resta su %
+//       (promedio de las cuentas donde se tomó) y compone dentro del período. No depende del tamaño de las cuentas,
+//       así un mes con una cuenta de $50k no pesa distinto que uno con dos de $10k. Es la misma base que la
+//       "cuenta simulada", así los % de Inicio, Rendimiento, Resumen y la pública cuentan lo mismo.
+// usd = dinero real: Σ r_pnl/100 × capital de cada cuenta. pctCap = usd ÷ capital operando (referencia).
 export function calcPeriodReturns(trades, accounts, { scope = 'funded', by = 'month' } = {}) {
   const accs = scopeAccounts(accounts, scope)
   const cap = new Map(accs.map(a => [String(a.id), a.capital || 0]))
@@ -839,6 +844,14 @@ export function calcPeriodReturns(trades, accounts, { scope = 'funded', by = 'mo
   const nextStart = s => endOf(s) + 1
   const first = startOf(Math.min(...ts.map(t => dayNum(parseFecha(t.fecha)))))
   const buckets = new Map()
+  const growth = new Map()
+  calcSetups(ts).forEach(g => {
+    const s = startOf(dayNum(parseFecha(g.fecha)))
+    const p = g.trades.reduce((x, t) => x + (t.r_pnl || 0), 0) / g.trades.length
+    const cur = growth.get(s) || { f: 1, sets: 0 }
+    cur.f *= 1 + p / 100; cur.sets++
+    growth.set(s, cur)
+  })
   ts.forEach(t => {
     const s = startOf(dayNum(parseFecha(t.fecha)))
     const b = buckets.get(s) || { usd: 0, r: 0, n: 0, w: 0, l: 0, be: 0, days: new Set() }
@@ -855,7 +868,8 @@ export function calcPeriodReturns(trades, accounts, { scope = 'funded', by = 'mo
     const base = info.filter(i => i.start <= e && (i.end === null || i.end >= s)).reduce((x, i) => x + i.cap, 0)
     const d = dayToDate(s)
     const label = by === 'month' ? `${MESES[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}` : by === 'week' ? `${fmtDay(s).slice(0, 5)}` : fmtDay(s).slice(0, 5)
-    out.push({ key: s, label, from: fmtDay(s), to: fmtDay(e), usd: Math.round(b.usd), base, pct: base > 0 ? parseFloat((b.usd / base * 100).toFixed(2)) : 0, r: parseFloat(b.r.toFixed(2)), n: b.n, w: b.w, l: b.l, be: b.be, daysTraded: b.days.size, current: today >= s && today <= e })
+    const gr = growth.get(s)
+    out.push({ key: s, label, from: fmtDay(s), to: fmtDay(e), usd: Math.round(b.usd), base, pct: gr ? parseFloat(((gr.f - 1) * 100).toFixed(2)) : 0, sets: gr ? gr.sets : 0, pctCap: base > 0 ? parseFloat((b.usd / base * 100).toFixed(2)) : 0, r: parseFloat(b.r.toFixed(2)), n: b.n, w: b.w, l: b.l, be: b.be, daysTraded: b.days.size, current: today >= s && today <= e })
   }
   return out
 }
@@ -865,8 +879,8 @@ export function calcPeriodNow(trades, accounts, scope = 'funded') {
   const pick = by => { const p = calcPeriodReturns(trades, accounts, { scope, by }); return p.find(x => x.current) || { usd: 0, pct: 0, n: 0, r: 0, base: p.length ? p[p.length - 1].base : 0 } }
   const month = calcPeriodReturns(trades, accounts, { scope, by: 'month' })
   const all = month.reduce((s, x) => ({ usd: s.usd + x.usd, n: s.n + x.n, r: s.r + x.r }), { usd: 0, n: 0, r: 0 })
-  const g = scope === 'funded' ? calcFundedGrowth(trades, accounts) : null
-  return { day: pick('day'), week: pick('week'), month: pick('month'), total: { ...all, pct: g ? g.retAvg : null, avgCap: g ? g.avgCap : null }, months: month }
+  const sim = calcSimulatedAccount(trades, accounts, scope)
+  return { day: pick('day'), week: pick('week'), month: pick('month'), total: { ...all, pct: sim ? sim.compound : null, maxDD: sim ? sim.maxDD : null }, months: month, sim }
 }
 
 // Resumen estadístico de los períodos cerrados (para "¿cuánto puedo esperar por semana/mes?").

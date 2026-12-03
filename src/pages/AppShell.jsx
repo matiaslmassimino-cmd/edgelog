@@ -7,9 +7,9 @@ import DiarioPage from './DiarioPage'
 import CuentasPage from './CuentasPage'
 import CalcPage from './CalcPage'
 import HistorialPage from './HistorialPage'
-import PeriodosPage from './PeriodosPage'
+import OperativaPage from './OperativaPage'
 import FondeadasPage from './FondeadasPage'
-import TrackRecordPage from './TrackRecordPage'
+import ResumenPage from './ResumenPage'
 import ReglasPage from './ReglasPage'
 import AjustesPage from './AjustesPage'
 import RendimientoPage from './RendimientoPage'
@@ -18,6 +18,7 @@ import CapitalPropioPage from './CapitalPropioPage'
 
 const NAV = [
   { group: null, items: [
+    { id: 'resumen', icon: '▣', label: 'Resumen ejecutivo' },
     { id: 'dashboard', icon: '◈', label: 'Inicio' },
     { id: 'diario', icon: '✦', label: 'Diario de hoy' },
   ]},
@@ -34,9 +35,6 @@ const NAV = [
     { id: 'cuentas', icon: '⚡', label: 'Mis cuentas' },
     { id: 'fondeadas', icon: '↧', label: 'Retiros y fondeo' },
     { id: 'calc', icon: '◇', label: 'Calculadora' },
-  ]},
-  { group: 'Mostrar', items: [
-    { id: 'track', icon: '▣', label: 'Track Record' },
   ]},
   { group: 'Personal', items: [
     { id: 'reglas', icon: '§', label: 'Mis reglas' },
@@ -63,7 +61,7 @@ function Clock() {
 }
 
 export default function AppShell({ session }) {
-  const [active, setActive] = useState('dashboard')
+  const [active, setActive] = useState('resumen')
   const data = useData(session.user.id)
   const { toast, ToastContainer } = useToast()
 
@@ -112,11 +110,11 @@ export default function AppShell({ session }) {
         {active === 'fondeadas'   && <FondeadasPage ctx={ctx} />}
         {active === 'calc'        && <CalcPage ctx={ctx} />}
         {active === 'historial'   && <HistorialPage ctx={ctx} />}
-        {active === 'periodos'    && <PeriodosPage ctx={ctx} />}
+        {active === 'periodos'    && <OperativaPage ctx={ctx} />}
         {active === 'rendimiento' && <RendimientoPage ctx={ctx} />}
         {active === 'economia' && <EconomiaPage ctx={ctx} />}
         {active === 'propio' && <CapitalPropioPage ctx={ctx} />}
-        {active === 'track'       && <TrackRecordPage ctx={ctx} />}
+        {active === 'resumen'     && <ResumenPage ctx={ctx} go={setActive} />}
         {active === 'reglas'      && <ReglasPage ctx={ctx} />}
         {active === 'ajustes'     && <AjustesPage ctx={ctx} />}
       </main>

@@ -18,7 +18,6 @@ export default function RendimientoPage({ ctx }) {
   const months = calcPeriodReturns(trades, accounts, { scope, by: 'month' })
   const weeks = calcPeriodReturns(trades, accounts, { scope, by: 'week' })
   const mStats = calcPeriodStats(months), wStats = calcPeriodStats(weeks)
-  const growth = scope === 'funded' ? calcFundedGrowth(trades, accounts) : null
   const accs = scopeAccounts(accounts, scope)
   const sim = calcSimulatedAccount(trades, accounts, scope)
   const totalUsd = months.reduce((s, m) => s + m.usd, 0)
@@ -36,7 +35,7 @@ export default function RendimientoPage({ ctx }) {
     <div>
       <div className="page-header">
         <div className="page-title">Rendimiento</div>
-        <div className="page-sub">Cuánto rindió el capital, mes a mes y semana a semana. Cada trade se mide sobre el tamaño de su cuenta, sin interés compuesto.</div>
+        <div className="page-sub">% = rendimiento de tu operativa como si operaras una sola cuenta (cada setup suma o resta su %). $ = dinero real ganado o perdido en tus cuentas.</div>
       </div>
       <div className="chip-group" style={{ marginBottom: 12 }}>
         {[['funded', 'Fondeadas'], ['challenge', 'Challenges'], ['all', 'Todas']].map(([v, l]) => (
@@ -46,11 +45,11 @@ export default function RendimientoPage({ ctx }) {
       {scope !== 'funded' && <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 12, lineHeight: 1.6 }}>Los challenges son cuentas de evaluación: su $ es simulado y se arriesga más. Para decidir sobre tu operativa real mirá <b>Fondeadas</b>; el resultado económico real está en <b>Economía del negocio</b>.</div>}
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-        <div className="kpi gold"><div className="kl">Acumulado</div><div className="kv">{usd(totalUsd)}</div>
-          <div className="ks">{growth ? `${pct(growth.retAvg)} sobre capital promedio ${usdPlain(growth.avgCap)}` : `${months.length} meses`}</div></div>
+        <div className="kpi gold"><div className="kl">Resultado en $ (real)</div><div className="kv">{usd(totalUsd)}</div>
+          <div className="ks">suma de P&L de las cuentas, antes de payouts</div></div>
         <div className="kpi"><div className="kl">Promedio mensual</div><div className="kv" style={{ color: tone(mStats?.avg) }}>{pct(mStats?.avg)}</div><div className="ks">mediana {pct(mStats?.med)} · {mStats ? `${mStats.pos}/${mStats.n} meses positivos` : '—'}</div></div>
         <div className="kpi"><div className="kl">Promedio semanal</div><div className="kv" style={{ color: tone(wStats?.avg) }}>{pct(wStats?.avg)}</div><div className="ks">mediana {pct(wStats?.med)} · {wStats ? `${wStats.pos}/${wStats.n} semanas positivas` : '—'}</div></div>
-        <div className="kpi"><div className="kl">Rango mensual</div><div className="kv" style={{ fontSize: 20 }}>{mStats ? `${pct(mStats.worst.pct, 1)} a ${pct(mStats.best.pct, 1)}` : '—'}</div><div className="ks">peor y mejor mes cerrado</div></div>
+        <div className="kpi"><div className="kl">Rango mensual</div><div className="kv" style={{ fontSize: 20 }}>{mStats ? `${pct(mStats.worst.pct, 1)} a ${pct(mStats.best.pct, 1)}` : '—'}</div><div className="ks">peor y mejor mes cerrado (operativa)</div></div>
       </div>
 
       {sim && (
