@@ -14,7 +14,7 @@ export async function fetchOpt(userId) {
     supabase.from('opt_settings').select('*').eq('user_id', userId)
   ])
   if (t.error) throw t.error
-  return { trades: t.data || [], settings: (s.data && s.data[0]) || { capital: null, lote: 1, comision_pct: 0 } }
+  return { trades: t.data || [], settings: (s.data && s.data[0]) || { capital: null, lote: 1, comision_pct: 0.242 } }
 }
 export async function saveOpt(userId, row) {
   const { error } = await supabase.from('opt_trades').upsert({ ...row, user_id: userId })

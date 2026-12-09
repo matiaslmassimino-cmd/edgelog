@@ -45,7 +45,7 @@ export default function OpcionesPage({ ctx }) {
   const [cfg, setCfg] = useState(null)
   const [page, setPage] = useState(1)
 
-  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', comision_pct: d.settings.comision_pct ?? 0 }) }).catch(e => setErr(e.message))
+  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', comision_pct: d.settings.comision_pct ?? 0.242 }) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [userId])
 
   const lote = 1   // la cantidad se carga en opciones (como en IOL), no en lotes
@@ -138,8 +138,8 @@ export default function OpcionesPage({ ctx }) {
             <F label="Cantidad (opciones)"><input className="fi" type="number" min="1" value={f.lotes} onChange={e => set('lotes', e.target.value)} placeholder="Ej. 58000" /></F>
             <F label="Prima entrada (ARS)"><input className="fi" type="number" step="any" value={f.prima_in} onChange={e => set('prima_in', e.target.value)} /></F>
             <F label="Prima salida (vacío = abierta)"><input className="fi" type="number" step="any" value={f.prima_out} onChange={e => set('prima_out', e.target.value)} /></F>
-            <F label="Monto total compra (IOL)"><input className="fi" type="number" step="any" value={f.monto_in} onChange={e => set('monto_in', e.target.value)} placeholder="opcional, para costos exactos" /></F>
-            <F label="Monto total venta (IOL)"><input className="fi" type="number" step="any" value={f.monto_out} onChange={e => set('monto_out', e.target.value)} placeholder="opcional" /></F>
+            <F label="Neto del boleto de compra (IOL)"><input className="fi" type="number" step="any" value={f.monto_in} onChange={e => set('monto_in', e.target.value)} placeholder="el &quot;Neto $&quot; del boleto" /></F>
+            <F label="Neto del boleto de venta (IOL)"><input className="fi" type="number" step="any" value={f.monto_out} onChange={e => set('monto_out', e.target.value)} placeholder="opcional" /></F>
             <F label="Costos totales (ARS)"><input className="fi" type="number" step="any" value={f.comision} onChange={e => set('comision', e.target.value)} placeholder={costoAuto(f) !== null ? `de los montos: ${ars(costoAuto(f), false)}` : `estimado ${ars(comisionEstimada(f, lote, data.settings.comision_pct), false)}`} /></F>
             <F label="GGAL al entrar"><input className="fi" type="number" step="any" value={f.subyacente_in} onChange={e => set('subyacente_in', e.target.value)} placeholder="opcional" /></F>
             <F label="Resultado" span><Chips opts={['Auto', 'Win', 'Loss', 'Breakeven']} value={f.resultado} onChange={v => set('resultado', v)} /></F>
