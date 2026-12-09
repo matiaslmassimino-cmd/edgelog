@@ -25,7 +25,7 @@ export async function deleteOpt(id) {
   if (error) throw error
 }
 export async function saveOptSettings(userId, s) {
-  const { error } = await supabase.from('opt_settings').upsert({ user_id: userId, capital: s.capital === '' ? null : s.capital, lote: 1, comision_pct: s.comision_pct ?? 0 })
+  const { error } = await supabase.from('opt_settings').upsert({ user_id: userId, capital: s.capital === '' ? null : s.capital, capital_fecha: s.capital_fecha || null, lote: 1, comision_pct: s.comision_pct ?? 0 })
   if (error) throw error
 }
 
@@ -88,7 +88,8 @@ export function optByPeriod(trades, lote, by = 'month') {
     if (by === 'day') { k = d.getTime(); label = t.fecha.slice(0, 5) }
     else if (by === 'week') { const x = new Date(d); x.setDate(d.getDate() - ((d.getDay() + 6) % 7)); k = x.getTime(); label = `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}` }
     else { k = d.getFullYear() * 100 + d.getMonth(); label = `${MES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` }
-    if (!m.has(k)) m.set(k, { key: k, label, list: [] })
+    const start = by === 'day' ? new Date(d) : by === 'week' ? (() => { const x = new Date(d); x.setDate(d.getDate() - ((d.getDay() + 6) % 7)); x.setHours(0, 0, 0, 0); return x })() : new Date(d.getFullYear(), d.getMonth(), 1)
+    if (!m.has(k)) m.set(k, { key: k, label, start, list: [] })
     m.get(k).list.push(t)
   })
   return [...m.values()].sort((a, b) => a.key - b.key).map(p => ({ ...p, ...optStats(p.list, lote) }))
@@ -111,3 +112,19 @@ export const horaBucket = h => {
 }
 // Ticker BYMA de GGAL: GFG + C (call) / V (put) + strike + mes. Solo se deduce el tipo.
 export const tipoFromEspecie = e => { const s = (e || '').toUpperCase().trim(); return /^GFGC/.test(s) ? 'Call' : /^GFGV/.test(s) ? 'Put' : null }
+
+// ── CAPITAL DE LA CUENTA ──
+// Se carga el SALDO de la cuenta a una fecha (como lo muestra IOL), que ya incluye las operaciones hasta ese día.
+// Capital inicial = saldo − neto de las operaciones cerradas hasta esa fecha. Saldo en cualquier momento =
+// inicial + neto acumulado. El % de un período se mide sobre el saldo al EMPEZAR ese período (sin depósitos/retiros).
+export function optCapital(trades, settings, lote = 1) {
+  const ref = +settings?.capital || 0
+  if (!ref) return null
+  const refD = parseFecha(settings.capital_fecha || '') || new Date()
+  const cl = trades.filter(t => !isOpen(t))
+  const net = list => list.reduce((s, t) => s + calcPnl(t, lote).neto, 0)
+  const inicial = ref - net(cl.filter(t => { const d = parseFecha(t.fecha); return d && d <= refD }))
+  const saldo = inicial + net(cl)
+  const saldoAl = date => inicial + net(cl.filter(t => { const d = parseFecha(t.fecha); return d && d < date }))
+  return { ref, refFecha: settings.capital_fecha, inicial, saldo, saldoAl, pctDe: (v, date) => { const b = date ? saldoAl(date) : inicial; return b > 0 ? v / b * 100 : null } }
+}

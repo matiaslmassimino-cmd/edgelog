@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts'
 import { fechaToInput, inputToFecha, isRealFecha, isFutureFecha } from '../lib/metrics'
-import { costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
+import { optCapital, costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
 
 const ars = (v, sign = true) => v === null || v === undefined || isNaN(v) ? '—' : (sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : (v < 0 ? '−' : '')) + '$' + Math.abs(Math.round(v)).toLocaleString('es-AR')
 const pc = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'
@@ -45,7 +45,7 @@ export default function OpcionesPage({ ctx }) {
   const [cfg, setCfg] = useState(null)
   const [page, setPage] = useState(1)
 
-  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', comision_pct: d.settings.comision_pct ?? 0.242 }) }).catch(e => setErr(e.message))
+  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', capital_fecha: d.settings.capital_fecha || todayStr(), comision_pct: d.settings.comision_pct ?? 0.242 }) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [userId])
 
   const lote = 1   // la cantidad se carga en opciones (como en IOL), no en lotes
@@ -57,7 +57,8 @@ export default function OpcionesPage({ ctx }) {
   if (err) return <div className="card" style={{ color: 'var(--red)' }}>No se pudieron cargar las opciones: {err}</div>
   if (!data) return <div style={{ color: 'var(--text3)' }}>Cargando…</div>
 
-  const capital = +data.settings.capital || 0
+  const cap = optCapital(trades, data.settings, lote)
+  const capital = cap ? cap.inicial : 0
   const open = trades.filter(isOpen)
   const now = new Date(), t0 = todayStr()
   const monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7))
@@ -67,7 +68,9 @@ export default function OpcionesPage({ ctx }) {
   const hoy = sumN(closed.filter(t => t.fecha === t0))
   const sem = sumN(closed.filter(t => pd(t.fecha) >= monday))
   const mes = sumN(closed.filter(t => { const d = pd(t.fecha); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() }))
-  const pctCap = v => capital > 0 ? pc(v / capital * 100) : null
+  const pctCap = (v, date) => cap ? pc(cap.pctDe(v, date)) : null
+  const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0)
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
   const prev = f ? calcPnl({ ...f, comision: costoEf(f, lote, data.settings.comision_pct) }, lote) : null
   const set = (k, v) => setF(p => { const n = { ...p, [k]: v }; if (k === 'especie') { const t = tipoFromEspecie(v); if (t) n.tipo = t } return n })
@@ -92,7 +95,7 @@ export default function OpcionesPage({ ctx }) {
   }
   const edit = t => setF(Object.fromEntries(Object.entries({ ...EMPTY(), ...t }).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])) )
   const del = async t => { if (!window.confirm(`¿Borrar la operación del ${t.fecha} (${t.especie || t.tipo})? No se puede deshacer.`)) return; try { await deleteOpt(t.id); toast('Operación borrada', 'ok'); load() } catch (e) { toast(e.message, 'err') } }
-  const saveCfg = async () => { try { await saveOptSettings(userId, { capital: cfg.capital === '' ? '' : +cfg.capital, comision_pct: +cfg.comision_pct || 0 }); toast('✓ Ajustes guardados', 'ok'); setShowCfg(false); load() } catch (e) { toast(e.message, 'err') } }
+  const saveCfg = async () => { try { await saveOptSettings(userId, { capital: cfg.capital === '' ? '' : +cfg.capital, capital_fecha: cfg.capital_fecha || todayStr(), comision_pct: +cfg.comision_pct || 0 }); toast('✓ Ajustes guardados', 'ok'); setShowCfg(false); load() } catch (e) { toast(e.message, 'err') } }
 
   const list = sortOpt(trades).reverse()
   const per = 25, pages = Math.max(1, Math.ceil(list.length / per)), vis = list.slice((page - 1) * per, page * per)
@@ -115,7 +118,8 @@ export default function OpcionesPage({ ctx }) {
         <div className="card" style={{ marginBottom: 12 }}>
           <div className="card-title">Ajustes de opciones</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
-            <F label="Capital de la cuenta (ARS)"><input className="fi" type="number" value={cfg.capital} onChange={e => setCfg(c => ({ ...c, capital: e.target.value }))} placeholder="Para ver el % de rentabilidad" /></F>
+            <F label="Saldo de la cuenta (ARS)"><input className="fi" type="number" step="any" value={cfg.capital} onChange={e => setCfg(c => ({ ...c, capital: e.target.value }))} placeholder="Para ver el % de rentabilidad" /></F>
+            <F label="Saldo al día"><input className="fi" type="date" value={fechaToInput(cfg.capital_fecha)} onChange={e => setCfg(c => ({ ...c, capital_fecha: inputToFecha(e.target.value) }))} /></F>
             <F label="Costo estimado por punta (%), si no cargás montos"><input className="fi" type="number" step="0.01" value={cfg.comision_pct} onChange={e => setCfg(c => ({ ...c, comision_pct: e.target.value }))} /></F>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text3)', margin: '6px 0 10px', lineHeight: 1.6 }}>Lo más exacto es cargar en cada operación el "monto total" de compra y de venta que muestra IOL: los costos salen solos. El % estimado solo se usa si no cargás montos ni costos.</div>
@@ -160,10 +164,11 @@ export default function OpcionesPage({ ctx }) {
       )}
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{capital ? `${pctCap(st.neto)} sobre ${ars(capital, false)}` : 'cargá el capital en Ajustes para ver el %'}</div></div>
-        <div className="kpi"><div className="kl">Hoy</div><div className="kv" style={{ color: tone(hoy) }}>{ars(hoy)}</div><div className="ks">{pctCap(hoy) || ' '}</div></div>
-        <div className="kpi"><div className="kl">Esta semana</div><div className="kv" style={{ color: tone(sem) }}>{ars(sem)}</div><div className="ks">{pctCap(sem) || ' '}</div></div>
-        <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ color: tone(mes) }}>{ars(mes)}</div><div className="ks">{pctCap(mes) || ' '}</div></div>
+        <div className="kpi dark"><div className="kl">Capital operando</div><div className="kv">{cap ? ars(cap.saldo, false) : '—'}</div><div className="ks">{cap ? `saldo estimado · inicial ${ars(cap.inicial, false)}` : 'cargá el saldo en ⚙ Ajustes'}</div></div>
+        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{cap ? `${pctCap(st.neto)} sobre el capital inicial` : 'cargá el saldo para ver el %'}</div></div>
+        <div className="kpi"><div className="kl">Hoy</div><div className="kv" style={{ color: tone(hoy) }}>{ars(hoy)}</div><div className="ks">{pctCap(hoy, dayStart) || ' '}</div></div>
+        <div className="kpi"><div className="kl">Esta semana</div><div className="kv" style={{ color: tone(sem) }}>{ars(sem)}</div><div className="ks">{pctCap(sem, monday) || ' '}</div></div>
+        <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ color: tone(mes) }}>{ars(mes)}</div><div className="ks">{pctCap(mes, monthStart) || ' '}</div></div>
       </div>
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
         <div className="kpi"><div className="kl">Win rate</div><div className="kv">{st.wr !== null ? st.wr + '%' : '—'}</div><div className="ks">{st.w} W · {st.l} L · {st.be} BE</div></div>
@@ -207,12 +212,12 @@ export default function OpcionesPage({ ctx }) {
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 480 }}>
-                <thead><tr style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.08em' }}>{['Período', 'Neto', capital ? '% capital' : null, 'Ops', 'W / L / BE', 'Win rate'].filter(Boolean).map((h, i) => <th key={h} style={{ padding: '6px 8px', textAlign: i ? 'right' : 'left' }}>{h}</th>)}</tr></thead>
+                <thead><tr style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.08em' }}>{['Período', 'Neto', cap ? '% capital' : null, 'Ops', 'W / L / BE', 'Win rate'].filter(Boolean).map((h, i) => <th key={h} style={{ padding: '6px 8px', textAlign: i ? 'right' : 'left' }}>{h}</th>)}</tr></thead>
                 <tbody>{[...periods].reverse().map(p => (
                   <tr key={p.key} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px', color: 'var(--text)' }}>{by === 'week' ? 'Semana ' : ''}{p.label}</td>
                     <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{ars(p.neto)}</td>
-                    {capital ? <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto) }}>{pctCap(p.neto)}</td> : null}
+                    {cap ? <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto) }}>{pctCap(p.neto, p.start)}</td> : null}
                     <td style={{ padding: '8px', textAlign: 'right' }}>{p.n}</td>
                     <td style={{ padding: '8px', textAlign: 'right', color: 'var(--text2)' }}>{p.w} / {p.l} / {p.be}</td>
                     <td style={{ padding: '8px', textAlign: 'right' }}>{p.wr ?? '—'}%</td>
