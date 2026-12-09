@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts'
 import { fechaToInput, inputToFecha, isRealFecha, isFutureFecha } from '../lib/metrics'
-import { fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
+import { costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
 
 const ars = (v, sign = true) => v === null || v === undefined || isNaN(v) ? '—' : (sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : (v < 0 ? '−' : '')) + '$' + Math.abs(Math.round(v)).toLocaleString('es-AR')
 const pc = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'
@@ -9,7 +9,9 @@ const tone = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--text3)'
 const tip = { background: '#1A2235', border: '1px solid #2A3A52', borderRadius: 8, fontSize: 11, color: '#E2E8F0' }
 const todayStr = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` }
 const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', especie: '', tipo: 'Call', operacion: 'Compra', strike: '', vencimiento: '', lotes: '1', prima_in: '', prima_out: '', comision: '', subyacente_in: '', resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
+const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', especie: '', tipo: 'Call', operacion: 'Compra', strike: '', vencimiento: '', lotes: '', prima_in: '', prima_out: '', monto_in: '', monto_out: '', comision: '', subyacente_in: '', resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
+const costoAuto = f => costosDeMontos(f)
+const costoEf = (f, lote, pct) => f.comision !== '' && f.comision != null ? +f.comision : costoAuto(f) !== null ? costoAuto(f) : comisionEstimada(f, lote, pct)
 const resColor = r => r === 'Win' ? 'var(--green)' : r === 'Loss' ? 'var(--red)' : r === 'Breakeven' ? 'var(--amber)' : 'var(--accent2)'
 
 function Chips({ opts, value, onChange }) {
@@ -43,10 +45,10 @@ export default function OpcionesPage({ ctx }) {
   const [cfg, setCfg] = useState(null)
   const [page, setPage] = useState(1)
 
-  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', lote: d.settings.lote || 100, comision_pct: d.settings.comision_pct ?? 0.5 }) }).catch(e => setErr(e.message))
+  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', comision_pct: d.settings.comision_pct ?? 0 }) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [userId])
 
-  const lote = data?.settings?.lote || 100
+  const lote = 1   // la cantidad se carga en opciones (como en IOL), no en lotes
   const trades = data?.trades || []
   const st = useMemo(() => optStats(trades, lote), [trades, lote])
   const periods = useMemo(() => optByPeriod(trades, lote, by), [trades, lote, by])
@@ -67,20 +69,20 @@ export default function OpcionesPage({ ctx }) {
   const mes = sumN(closed.filter(t => { const d = pd(t.fecha); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() }))
   const pctCap = v => capital > 0 ? pc(v / capital * 100) : null
 
-  const prev = f ? calcPnl({ ...f, comision: f.comision === '' ? comisionEstimada(f, lote, data.settings.comision_pct) : f.comision }, lote) : null
+  const prev = f ? calcPnl({ ...f, comision: costoEf(f, lote, data.settings.comision_pct) }, lote) : null
   const set = (k, v) => setF(p => { const n = { ...p, [k]: v }; if (k === 'especie') { const t = tipoFromEspecie(v); if (t) n.tipo = t } return n })
 
   const submit = async () => {
     if (!isRealFecha(f.fecha) || isFutureFecha(f.fecha)) return toast('Fecha inválida o futura', 'err')
     if (!(+f.prima_in > 0)) return toast('Falta la prima de entrada', 'err')
-    if (!(+f.lotes > 0)) return toast('Cantidad de lotes inválida', 'err')
+    if (!(+f.lotes > 0)) return toast('Cantidad de opciones inválida', 'err')
     if (f.prima_out !== '' && !(+f.prima_out >= 0)) return toast('Prima de salida inválida', 'err')
     const row = {
       id: f.id || Date.now(), fecha: f.fecha, hora_in: f.hora_in || null, hora_out: f.hora_out || null,
       especie: f.especie.toUpperCase().trim() || null, tipo: f.tipo, operacion: f.operacion,
       strike: f.strike === '' ? null : +f.strike, vencimiento: f.vencimiento || null, lotes: +f.lotes,
       prima_in: +f.prima_in, prima_out: f.prima_out === '' ? null : +f.prima_out,
-      comision: f.prima_out === '' ? (f.comision === '' ? null : +f.comision) : (f.comision === '' ? comisionEstimada(f, lote, data.settings.comision_pct) : +f.comision),
+      comision: costoEf(f, lote, data.settings.comision_pct), monto_in: f.monto_in === '' ? null : +f.monto_in, monto_out: f.monto_out === '' ? null : +f.monto_out,
       subyacente_in: f.subyacente_in === '' ? null : +f.subyacente_in,
       resultado: f.resultado, plan: f.plan || null, setup: f.setup || null, emo: f.emo || null, nota: f.nota || null
     }
@@ -90,7 +92,7 @@ export default function OpcionesPage({ ctx }) {
   }
   const edit = t => setF(Object.fromEntries(Object.entries({ ...EMPTY(), ...t }).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])) )
   const del = async t => { if (!window.confirm(`¿Borrar la operación del ${t.fecha} (${t.especie || t.tipo})? No se puede deshacer.`)) return; try { await deleteOpt(t.id); toast('Operación borrada', 'ok'); load() } catch (e) { toast(e.message, 'err') } }
-  const saveCfg = async () => { try { await saveOptSettings(userId, { capital: cfg.capital === '' ? '' : +cfg.capital, lote: +cfg.lote || 100, comision_pct: +cfg.comision_pct || 0 }); toast('✓ Ajustes guardados', 'ok'); setShowCfg(false); load() } catch (e) { toast(e.message, 'err') } }
+  const saveCfg = async () => { try { await saveOptSettings(userId, { capital: cfg.capital === '' ? '' : +cfg.capital, comision_pct: +cfg.comision_pct || 0 }); toast('✓ Ajustes guardados', 'ok'); setShowCfg(false); load() } catch (e) { toast(e.message, 'err') } }
 
   const list = sortOpt(trades).reverse()
   const per = 25, pages = Math.max(1, Math.ceil(list.length / per)), vis = list.slice((page - 1) * per, page * per)
@@ -114,10 +116,9 @@ export default function OpcionesPage({ ctx }) {
           <div className="card-title">Ajustes de opciones</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
             <F label="Capital de la cuenta (ARS)"><input className="fi" type="number" value={cfg.capital} onChange={e => setCfg(c => ({ ...c, capital: e.target.value }))} placeholder="Para ver el % de rentabilidad" /></F>
-            <F label="Acciones por lote"><input className="fi" type="number" value={cfg.lote} onChange={e => setCfg(c => ({ ...c, lote: e.target.value }))} /></F>
-            <F label="Comisión estimada por punta (%)"><input className="fi" type="number" step="0.01" value={cfg.comision_pct} onChange={e => setCfg(c => ({ ...c, comision_pct: e.target.value }))} /></F>
+            <F label="Costo estimado por punta (%), si no cargás montos"><input className="fi" type="number" step="0.01" value={cfg.comision_pct} onChange={e => setCfg(c => ({ ...c, comision_pct: e.target.value }))} /></F>
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text3)', margin: '6px 0 10px', lineHeight: 1.6 }}>En BYMA cada lote de GGAL son 100 acciones. La comisión estimada (comisión + derechos + IVA) se aplica sobre el volumen de entrada + salida solo si no cargás la comisión real; conviene copiar la real del boleto de IOL.</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text3)', margin: '6px 0 10px', lineHeight: 1.6 }}>Lo más exacto es cargar en cada operación el "monto total" de compra y de venta que muestra IOL: los costos salen solos. El % estimado solo se usa si no cargás montos ni costos.</div>
           <button className="btn btn-main btn-sm" onClick={saveCfg}>Guardar</button>
         </div>
       )}
@@ -134,10 +135,12 @@ export default function OpcionesPage({ ctx }) {
             <F label="Operación"><Chips opts={['Compra', 'Venta']} value={f.operacion} onChange={v => set('operacion', v)} /></F>
             <F label="Strike"><input className="fi" type="number" step="any" value={f.strike} onChange={e => set('strike', e.target.value)} /></F>
             <F label="Vencimiento"><input className="fi" value={f.vencimiento} onChange={e => set('vencimiento', e.target.value)} placeholder="Ej. Dic 26" /></F>
-            <F label="Lotes"><input className="fi" type="number" min="1" value={f.lotes} onChange={e => set('lotes', e.target.value)} /></F>
+            <F label="Cantidad (opciones)"><input className="fi" type="number" min="1" value={f.lotes} onChange={e => set('lotes', e.target.value)} placeholder="Ej. 58000" /></F>
             <F label="Prima entrada (ARS)"><input className="fi" type="number" step="any" value={f.prima_in} onChange={e => set('prima_in', e.target.value)} /></F>
             <F label="Prima salida (vacío = abierta)"><input className="fi" type="number" step="any" value={f.prima_out} onChange={e => set('prima_out', e.target.value)} /></F>
-            <F label="Comisiones totales (ARS)"><input className="fi" type="number" step="any" value={f.comision} onChange={e => set('comision', e.target.value)} placeholder={`estimado ${ars(comisionEstimada(f, lote, data.settings.comision_pct), false)}`} /></F>
+            <F label="Monto total compra (IOL)"><input className="fi" type="number" step="any" value={f.monto_in} onChange={e => set('monto_in', e.target.value)} placeholder="opcional, para costos exactos" /></F>
+            <F label="Monto total venta (IOL)"><input className="fi" type="number" step="any" value={f.monto_out} onChange={e => set('monto_out', e.target.value)} placeholder="opcional" /></F>
+            <F label="Costos totales (ARS)"><input className="fi" type="number" step="any" value={f.comision} onChange={e => set('comision', e.target.value)} placeholder={costoAuto(f) !== null ? `de los montos: ${ars(costoAuto(f), false)}` : `estimado ${ars(comisionEstimada(f, lote, data.settings.comision_pct), false)}`} /></F>
             <F label="GGAL al entrar"><input className="fi" type="number" step="any" value={f.subyacente_in} onChange={e => set('subyacente_in', e.target.value)} placeholder="opcional" /></F>
             <F label="Resultado" span><Chips opts={['Auto', 'Win', 'Loss', 'Breakeven']} value={f.resultado} onChange={v => set('resultado', v)} /></F>
             <F label="¿Cumplía el plan?" span><Chips opts={['100% exacto', 'Parcialmente', 'No cumplía']} value={f.plan} onChange={v => set('plan', v)} /></F>
@@ -148,8 +151,8 @@ export default function OpcionesPage({ ctx }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <div style={{ fontSize: 13, color: 'var(--text2)' }}>
               {prev && prev.neto !== null
-                ? <>Resultado neto: <b style={{ color: tone(prev.neto) }}>{ars(prev.neto)}</b> · bruto {ars(prev.bruto)} · {pc(prev.retPrima)} sobre la prima · {resultOf({ ...f, comision: f.comision === '' ? comisionEstimada(f, lote, data.settings.comision_pct) : f.comision }, lote)}</>
-                : <>Prima total: <b>{ars((+f.prima_in || 0) * (+f.lotes || 0) * lote, false)}</b> · posición abierta</>}
+                ? <>Resultado neto: <b style={{ color: tone(prev.neto) }}>{ars(prev.neto)}</b> · bruto {ars(prev.bruto)} · {pc(prev.retPrima)} sobre la prima · {resultOf({ ...f, comision: costoEf(f, lote, data.settings.comision_pct) }, lote)}</>
+                : <>Monto de la prima: <b>{ars((+f.prima_in || 0) * (+f.lotes || 0), false)}</b> · posición abierta</>}
             </div>
             <button className="btn btn-main" onClick={submit}>Guardar</button>
           </div>
@@ -163,7 +166,7 @@ export default function OpcionesPage({ ctx }) {
         <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ color: tone(mes) }}>{ars(mes)}</div><div className="ks">{pctCap(mes) || ' '}</div></div>
       </div>
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-        <div className="kpi"><div className="kl">Win rate</div><div className="kv">{st.wr ?? '—'}%</div><div className="ks">{st.w} W · {st.l} L · {st.be} BE</div></div>
+        <div className="kpi"><div className="kl">Win rate</div><div className="kv">{st.wr !== null ? st.wr + '%' : '—'}</div><div className="ks">{st.w} W · {st.l} L · {st.be} BE</div></div>
         <div className="kpi"><div className="kl">Profit factor</div><div className="kv">{st.pf ? st.pf.toFixed(2) : '—'}</div><div className="ks">$ ganado por cada $ perdido</div></div>
         <div className="kpi"><div className="kl">Ganancia / pérdida media</div><div className="kv" style={{ fontSize: 20 }}><span style={{ color: 'var(--green)' }}>{ars(st.avgW)}</span> / <span style={{ color: 'var(--red)' }}>{ars(st.avgL)}</span></div><div className="ks">{st.avgW && st.avgL ? `ratio ${(st.avgW / Math.abs(st.avgL)).toFixed(2)}` : ' '}</div></div>
         <div className="kpi"><div className="kl">Caída máxima</div><div className="kv" style={{ color: dd ? 'var(--amber)' : 'var(--text3)' }}>{ars(-dd, false)}</div><div className="ks">comisiones pagadas {ars(st.comisiones, false)}</div></div>
@@ -174,7 +177,7 @@ export default function OpcionesPage({ ctx }) {
           <div className="card-title">Posiciones abiertas ({open.length})</div>
           {open.map(t => (
             <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
-              <span>{t.fecha} {t.hora_in || ''} · <b>{t.especie || t.tipo}</b> · {t.operacion} {t.lotes} lote(s) a {ars(t.prima_in, false)}</span>
+              <span>{t.fecha} {t.hora_in || ''} · <b>{t.especie || t.tipo}</b> · {t.operacion} {(+t.lotes).toLocaleString('es-AR')} opciones a {(+t.prima_in).toLocaleString('es-AR')}</span>
               <button className="btn btn-sm" onClick={() => edit(t)}>Cerrar / editar</button>
             </div>
           ))}
@@ -230,7 +233,7 @@ export default function OpcionesPage({ ctx }) {
         </>
       ) : !f && (
         <div className="card" style={{ marginBottom: 12, fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>
-          Todavía no hay operaciones. Tocá <b>+ Nueva operación</b> y cargá la especie, los lotes y las primas de entrada y salida: el resultado neto se calcula solo. Si la dejás sin prima de salida queda como posición abierta.
+          Todavía no hay operaciones. Tocá <b>+ Nueva operación</b> y cargá la especie, la cantidad de opciones y las primas de entrada y salida: el resultado neto se calcula solo. Si la dejás sin prima de salida queda como posición abierta.
         </div>
       )}
 
@@ -240,7 +243,7 @@ export default function OpcionesPage({ ctx }) {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, minWidth: 760 }}>
               <thead><tr style={{ fontSize: 9.5, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.08em', background: 'var(--bg3)' }}>
-                {['Fecha', 'Horario', 'Especie', 'Op.', 'Lotes', 'Prima in → out', 'Neto', '% prima', 'Resultado', ''].map((h, i) => <th key={i} style={{ padding: '8px 10px', textAlign: i >= 4 && i <= 7 ? 'right' : 'left' }}>{h}</th>)}
+                {['Fecha', 'Horario', 'Especie', 'Op.', 'Cantidad', 'Prima in → out', 'Neto', '% prima', 'Resultado', ''].map((h, i) => <th key={i} style={{ padding: '8px 10px', textAlign: i >= 4 && i <= 7 ? 'right' : 'left' }}>{h}</th>)}
               </tr></thead>
               <tbody>{vis.map(t => {
                 const p = calcPnl(t, lote), r = resultOf(t, lote)
@@ -250,7 +253,7 @@ export default function OpcionesPage({ ctx }) {
                     <td style={{ padding: '8px 10px', color: 'var(--text3)', whiteSpace: 'nowrap' }}>{t.hora_in || '—'}{t.hora_out ? ` – ${t.hora_out}` : ''}</td>
                     <td style={{ padding: '8px 10px', color: 'var(--text)' }}>{t.especie || '—'} <span style={{ color: 'var(--text3)' }}>{t.tipo}</span></td>
                     <td style={{ padding: '8px 10px' }}>{t.operacion}</td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{t.lotes}</td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right' }}>{(+t.lotes).toLocaleString('es-AR')}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{(+t.prima_in).toLocaleString('es-AR')} → {isOpen(t) ? '…' : (+t.prima_out).toLocaleString('es-AR')}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{ars(p.neto)}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', color: tone(p.retPrima) }}>{pc(p.retPrima)}</td>
