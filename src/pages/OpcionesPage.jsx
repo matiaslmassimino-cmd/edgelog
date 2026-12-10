@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts'
 import { fechaToInput, inputToFecha, isRealFecha, isFutureFecha } from '../lib/metrics'
+import Movimientos from '../components/Movimientos'
+import { fetchMoves } from '../lib/mercados'
 import { optCapital, costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
 
 const ars = (v, sign = true) => v === null || v === undefined || isNaN(v) ? '—' : (sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : (v < 0 ? '−' : '')) + '$' + Math.abs(Math.round(v)).toLocaleString('es-AR')
@@ -45,7 +47,8 @@ export default function OpcionesPage({ ctx }) {
   const [cfg, setCfg] = useState(null)
   const [page, setPage] = useState(1)
 
-  const load = () => fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', capital_fecha: d.settings.capital_fecha || todayStr(), comision_pct: d.settings.comision_pct ?? 0.242 }) }).catch(e => setErr(e.message))
+  const [moves, setMoves] = useState([])
+  const load = () => { fetchMoves(userId, 'opciones').then(setMoves).catch(() => setMoves([])); return fetchOpt(userId).then(d => { setData(d); setCfg({ capital: d.settings.capital ?? '', capital_fecha: d.settings.capital_fecha || todayStr(), comision_pct: d.settings.comision_pct ?? 0.242 }) }).catch(e => setErr(e.message)) }
   useEffect(() => { load() }, [userId])
 
   const lote = 1   // la cantidad se carga en opciones (como en IOL), no en lotes
@@ -57,7 +60,7 @@ export default function OpcionesPage({ ctx }) {
   if (err) return <div className="card" style={{ color: 'var(--red)' }}>No se pudieron cargar las opciones: {err}</div>
   if (!data) return <div style={{ color: 'var(--text3)' }}>Cargando…</div>
 
-  const cap = optCapital(trades, data.settings, lote)
+  const cap = optCapital(trades, data.settings, lote, moves)
   const capital = cap ? cap.inicial : 0
   const open = trades.filter(isOpen)
   const now = new Date(), t0 = todayStr()
@@ -164,8 +167,8 @@ export default function OpcionesPage({ ctx }) {
       )}
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-        <div className="kpi dark"><div className="kl">Capital operando</div><div className="kv">{cap ? ars(cap.saldo, false) : '—'}</div><div className="ks">{cap ? `saldo estimado · inicial ${ars(cap.inicial, false)}` : 'cargá el saldo en ⚙ Ajustes'}</div></div>
-        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{cap ? `${pctCap(st.neto)} sobre el capital inicial` : 'cargá el saldo para ver el %'}</div></div>
+        <div className="kpi dark"><div className="kl">Capital operando</div><div className="kv">{cap ? ars(cap.saldo, false) : '—'}</div><div className="ks">{cap ? `saldo estimado${cap.flujo ? ` · movimientos ${ars(cap.flujo)}` : ''}` : 'cargá el saldo en ⚙ Ajustes'}</div></div>
+        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{cap ? `${pc(cap.retTotal)} de rentabilidad (descontando depósitos y retiros)` : 'cargá el saldo para ver el %'}</div></div>
         <div className="kpi"><div className="kl">Hoy</div><div className="kv" style={{ color: tone(hoy) }}>{ars(hoy)}</div><div className="ks">{pctCap(hoy, dayStart) || ' '}</div></div>
         <div className="kpi"><div className="kl">Esta semana</div><div className="kv" style={{ color: tone(sem) }}>{ars(sem)}</div><div className="ks">{pctCap(sem, monday) || ' '}</div></div>
         <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ color: tone(mes) }}>{ars(mes)}</div><div className="ks">{pctCap(mes, monthStart) || ' '}</div></div>
@@ -176,6 +179,8 @@ export default function OpcionesPage({ ctx }) {
         <div className="kpi"><div className="kl">Ganancia / pérdida media</div><div className="kv" style={{ fontSize: 20 }}><span style={{ color: 'var(--green)' }}>{ars(st.avgW)}</span> / <span style={{ color: 'var(--red)' }}>{ars(st.avgL)}</span></div><div className="ks">{st.avgW && st.avgL ? `ratio ${(st.avgW / Math.abs(st.avgL)).toFixed(2)}` : ' '}</div></div>
         <div className="kpi"><div className="kl">Caída máxima</div><div className="kv" style={{ color: dd ? 'var(--amber)' : 'var(--text3)' }}>{ars(-dd, false)}</div><div className="ks">comisiones pagadas {ars(st.comisiones, false)}</div></div>
       </div>
+
+      {(showCfg || moves.length > 0) && <Movimientos userId={userId} mercado="opciones" moves={moves} fmt={v => ars(v, false)} toast={toast} onChange={load} />}
 
       {open.length > 0 && (
         <div className="card" style={{ marginBottom: 12, borderColor: '#1E3A5F' }}>
