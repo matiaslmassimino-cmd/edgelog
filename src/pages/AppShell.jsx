@@ -15,6 +15,7 @@ import AjustesPage from './AjustesPage'
 import RendimientoPage from './RendimientoPage'
 import EconomiaPage from './EconomiaPage'
 import OpcionesPage from './OpcionesPage'
+import CriptoPage from './CriptoPage'
 import CapitalPropioPage from './CapitalPropioPage'
 
 const NAV = [
@@ -34,6 +35,7 @@ const NAV = [
   ]},
   { group: 'Otros mercados', items: [
     { id: 'opciones', icon: '◆', label: 'Opciones GGAL' },
+    { id: 'cripto', icon: '₿', label: 'Cripto BTC' },
   ]},
   { group: 'Gestión', items: [
     { id: 'cuentas', icon: '⚡', label: 'Mis cuentas' },
@@ -118,6 +120,7 @@ export default function AppShell({ session }) {
         {active === 'rendimiento' && <RendimientoPage ctx={ctx} />}
         {active === 'economia' && <EconomiaPage ctx={ctx} />}
         {active === 'opciones' && <OpcionesPage ctx={ctx} />}
+        {active === 'cripto' && <CriptoPage ctx={ctx} />}
         {active === 'propio' && <CapitalPropioPage ctx={ctx} />}
         {active === 'resumen'     && <ResumenPage ctx={ctx} go={setActive} />}
         {active === 'reglas'      && <ReglasPage ctx={ctx} />}

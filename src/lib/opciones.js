@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { parseFecha } from './metrics'
+import { capitalModel } from './mercados'
 
 // ── OPCIONES (GGAL / BYMA, operadas por InvertirOnline) ───────────────────
 // Totalmente separado de las prop firms: otra moneda (ARS), otro instrumento y otra forma de medir.
@@ -113,18 +114,8 @@ export const horaBucket = h => {
 // Ticker BYMA de GGAL: GFG + C (call) / V (put) + strike + mes. Solo se deduce el tipo.
 export const tipoFromEspecie = e => { const s = (e || '').toUpperCase().trim(); return /^GFGC/.test(s) ? 'Call' : /^GFGV/.test(s) ? 'Put' : null }
 
-// ── CAPITAL DE LA CUENTA ──
-// Se carga el SALDO de la cuenta a una fecha (como lo muestra IOL), que ya incluye las operaciones hasta ese día.
-// Capital inicial = saldo − neto de las operaciones cerradas hasta esa fecha. Saldo en cualquier momento =
-// inicial + neto acumulado. El % de un período se mide sobre el saldo al EMPEZAR ese período (sin depósitos/retiros).
-export function optCapital(trades, settings, lote = 1) {
-  const ref = +settings?.capital || 0
-  if (!ref) return null
-  const refD = parseFecha(settings.capital_fecha || '') || new Date()
-  const cl = trades.filter(t => !isOpen(t))
-  const net = list => list.reduce((s, t) => s + calcPnl(t, lote).neto, 0)
-  const inicial = ref - net(cl.filter(t => { const d = parseFecha(t.fecha); return d && d <= refD }))
-  const saldo = inicial + net(cl)
-  const saldoAl = date => inicial + net(cl.filter(t => { const d = parseFecha(t.fecha); return d && d < date }))
-  return { ref, refFecha: settings.capital_fecha, inicial, saldo, saldoAl, pctDe: (v, date) => { const b = date ? saldoAl(date) : inicial; return b > 0 ? v / b * 100 : null } }
+// ── CAPITAL DE LA CUENTA ── (modelo común en mercados.js: saldo a una fecha + depósitos/retiros)
+export function optCapital(trades, settings, lote = 1, moves = []) {
+  const rows = trades.filter(t => !isOpen(t)).map(t => ({ fecha: t.fecha, neto: calcPnl(t, lote).neto }))
+  return capitalModel(rows, settings, moves)
 }
