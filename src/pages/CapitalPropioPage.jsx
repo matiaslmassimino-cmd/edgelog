@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { supabase } from '../lib/supabase'
 import { calcPersonalSummary, fmtR } from '../lib/metrics'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 
@@ -9,6 +11,22 @@ function KPI({ label, value, sub, color }) {
       <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 600, marginBottom: 6 }}>{label}</div>
       <div style={{ fontFamily: "'DM Serif Display', serif", fontSize: 24, color: color || 'var(--text)', lineHeight: 1 }}>{value}</div>
       {sub && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5, lineHeight: 1.4 }}>{sub}</div>}
+    </div>
+  )
+}
+
+function TradeRow({ t, money, onSave }) {
+  const [c, setC] = useState(t.comision ?? '')
+  const dirty = String(c) !== String(t.comision ?? '')
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: 12.5 }}>
+      <span style={{ color: 'var(--text2)' }}>{t.fecha} · {t.direccion && t.direccion !== '—' ? t.direccion + ' · ' : ''}riesgo {t.risk}%</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <b style={{ color: t.resultado === 'Win' ? 'var(--green)' : t.resultado === 'Loss' ? 'var(--red)' : 'var(--amber)' }}>{t.resultado} · {t.r_pnl >= 0 ? '+' : ''}{(+t.r_pnl).toFixed(2)}%</b>
+        <span style={{ color: 'var(--text3)' }}>comisión</span>
+        <input className="fi" type="number" step="0.01" min="0" value={c} onChange={e => setC(e.target.value)} placeholder="USD" style={{ width: 80, padding: '4px 6px' }} />
+        {dirty && <button className="btn btn-sm btn-main" onClick={() => onSave(t, c)}>Guardar</button>}
+      </span>
     </div>
   )
 }
@@ -37,6 +55,11 @@ export default function CapitalPropioPage({ ctx }) {
 
   const g = s.m, up = s.usd >= 0
   const recent = [...s.trades].reverse().slice(0, 15)
+  const saveCom = async (t, v) => {
+    const { error } = await supabase.from('trades').update({ comision: v === '' ? null : parseFloat(v) }).eq('id', t.id)
+    if (error) return ctx.toast('No se pudo guardar: ' + error.message, 'err')
+    ctx.toast('✓ Comisión guardada', 'ok'); ctx.reload()
+  }
   return (
     <div>
       <div className="page-header"><div className="page-title">Capital <em>propio</em></div>
@@ -48,6 +71,7 @@ export default function CapitalPropioPage({ ctx }) {
         <KPI label="Resultado en R" value={fmtR(g.rSum, 1)} sub={`expectativa ${fmtR(g.avgR, 2)} por trade`} color={g.rSum >= 0 ? 'var(--green)' : 'var(--red)'} />
         <KPI label="Win rate · PF" value={`${g.wr ?? '—'}% · ${g.pf ?? '—'}`} sub={`${g.w}W · ${g.l}L · ${g.be} BE`} />
         <KPI label="Caída máxima" value={s.maxDD + '%'} sub="desde el máximo de saldo" color={s.maxDD >= 30 ? 'var(--red)' : 'var(--amber)'} />
+        <KPI label="Comisiones" value={money(s.comisiones || 0)} sub="ya descontadas del saldo" />
         <KPI label="Riesgo por trade" value={s.avgRisk ? s.avgRisk + '%' : '—'} sub={s.maxRisk ? `máximo usado ${s.maxRisk}%` : undefined} />
       </div>
 
@@ -69,13 +93,8 @@ export default function CapitalPropioPage({ ctx }) {
       </div>
 
       <div className="card">
-        <div className="card-title">Últimos trades</div>
-        {recent.map(t => (
-          <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: 12.5 }}>
-            <span style={{ color: 'var(--text2)' }}>{t.fecha} · {t.direccion && t.direccion !== '—' ? t.direccion + ' · ' : ''}riesgo {t.risk}%</span>
-            <b style={{ color: t.resultado === 'Win' ? 'var(--green)' : t.resultado === 'Loss' ? 'var(--red)' : 'var(--amber)' }}>{t.resultado} · {t.r_pnl >= 0 ? '+' : ''}{(+t.r_pnl).toFixed(2)}%</b>
-          </div>
-        ))}
+        <div className="card-title">Últimos trades · comisiones</div>
+        {recent.map(t => <TradeRow key={t.id} t={t} cap={s} money={money} onSave={saveCom} />)}
       </div>
     </div>
   )

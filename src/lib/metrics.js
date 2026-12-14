@@ -786,7 +786,8 @@ export function calcPersonalSummary(trades, accounts) {
   const points = [{ fecha: 'Inicio', balance: parseFloat(start.toFixed(2)), pct: 0 }]
   let peak = start, maxDD = 0
   pt.forEach(t => {
-    bal[String(t.cid)] *= 1 + (t.r_pnl || 0) / 100
+    // la comisión (USD) se descuenta del saldo después del resultado del trade
+    bal[String(t.cid)] = bal[String(t.cid)] * (1 + (t.r_pnl || 0) / 100) - (+t.comision || 0)
     const tot = total()
     if (tot > peak) peak = tot
     if (peak > 0 && (peak - tot) / peak * 100 > maxDD) maxDD = (peak - tot) / peak * 100
@@ -803,6 +804,7 @@ export function calcPersonalSummary(trades, accounts) {
     maxDD: parseFloat(maxDD.toFixed(2)),
     avgRisk: risks.length ? parseFloat((risks.reduce((s, v) => s + v, 0) / risks.length).toFixed(1)) : null,
     maxRisk: risks.length ? Math.max(...risks) : null,
+    comisiones: parseFloat(pt.reduce((s, t) => s + (+t.comision || 0), 0).toFixed(2)),
     m: calcMetrics(pt), points, trades: pt
   }
 }

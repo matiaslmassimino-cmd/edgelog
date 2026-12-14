@@ -144,6 +144,7 @@ export default function DiarioPage({ ctx }) {
           id: base + i, setup_id: setupId, fecha: f.fecha, cid: String(cid),
           c_nombre: acc?.nombre || '', c_tipo: acc?.type || 'challenge', firma: acc?.firma || '',
           opero: 'Tomé un trade', risk: String(f.risks[cid]), rp,
+          ...(acc?.type === 'personal' && (f.coms || {})[cid] ? { comision: parseFloat(f.coms[cid]) || 0 } : {}),
           resultado: f.resultado, rr: rrObj, rr_real: rrReal,
           parciales: f.parciales?.includes('Sí') ? 'Sí' : 'No',
           direccion: f.direccion || '—', r_pnl: rPnl,
@@ -228,6 +229,7 @@ export default function DiarioPage({ ctx }) {
                       <span style={{ fontSize: 12, color: 'var(--text2)', minWidth: 110 }}>{a?.nombre}</span>
                       <ChipGroup opts={a?.type === 'personal' ? RISK_OPTS_PERSONAL : RISK_OPTS} value={String(f.risks[cid] || '') + (f.risks[cid] ? '%' : '')} onChange={v => setF(p => ({ ...p, risks: { ...p.risks, [cid]: v.replace('%', '') } }))} />
                       {a?.type === 'personal' && <input className="fi" type="number" step="0.1" min="0.1" max="100" value={f.risks[cid] || ''} onChange={e => setF(p => ({ ...p, risks: { ...p.risks, [cid]: e.target.value } }))} placeholder="otro %" style={{ width: 90, padding: '6px 8px' }} />}
+                      {a?.type === 'personal' && <input className="fi" type="number" step="0.01" min="0" value={(f.coms || {})[cid] || ''} onChange={e => setF(p => ({ ...p, coms: { ...(p.coms || {}), [cid]: e.target.value } }))} placeholder="comisión USD" style={{ width: 120, padding: '6px 8px' }} />}
                     </div>
                   )
                 })}
