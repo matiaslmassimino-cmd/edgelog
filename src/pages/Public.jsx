@@ -64,6 +64,7 @@ export default function Public() {
   const { firmTrades: trades, firmAccounts: accounts } = splitPersonal(data.trades, data.accounts)
   const own = calcPersonalSummary(data.trades, data.accounts)
   const ownLink = data.accounts.find(a => a.type === 'personal' && a.link)?.link
+  if (own) own.broker = data.accounts.find(a => a.type === 'personal')?.firma
   const g = calcMetrics(trades)
   const ci = calcExpectancyCI(trades)
   const cons = calcConsistency(trades)
@@ -148,6 +149,29 @@ export default function Public() {
               </div>
             ))}
           </div>
+
+          {(hasFunded || (own && own.n > 0)) && (
+            <div className="p-grid2" style={{ marginTop: 26 }}>
+              {hasFunded && (
+                <div style={{ border: '1px solid rgba(251,191,36,.35)', background: 'rgba(251,191,36,.06)', borderRadius: 14, padding: '14px 16px' }}>
+                  <div style={{ fontSize: 10, color: C.gold, textTransform: 'uppercase', letterSpacing: '.12em', fontWeight: 600 }}>Cuentas fondeadas</div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: serif, fontSize: 28, color: sim && sim.compound >= 0 ? C.green : C.red }}>{sim ? sgn(sim.compound, 2) + '%' : '—'}</span>
+                    <span style={{ fontSize: 12, color: C.soft }}>${funded.capital.toLocaleString('es-AR')} de capital de firmas · {funded.n} trades</span>
+                  </div>
+                </div>
+              )}
+              {own && own.n > 0 && (
+                <div style={{ border: '1px solid rgba(34,197,94,.35)', background: 'rgba(34,197,94,.06)', borderRadius: 14, padding: '14px 16px' }}>
+                  <div style={{ fontSize: 10, color: C.green, textTransform: 'uppercase', letterSpacing: '.12em', fontWeight: 600 }}>Capital propio · cuenta real</div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: serif, fontSize: 28, color: own.retPct >= 0 ? C.green : C.red }}>{sgn(own.retPct, 2)}%</span>
+                    <span style={{ fontSize: 12, color: C.soft }}>{own.broker || 'Broker'} · {own.n} trade{own.n === 1 ? '' : 's'}{ownLink && <> · <a href={ownLink} target="_blank" rel="noreferrer" style={{ color: C.blueL }}>verificar en Myfxbook ↗</a></>}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -167,7 +191,7 @@ export default function Public() {
         </Section>
 
         {/* Resultados */}
-        <Section title="Resultados" sub={sim ? "Rentabilidad acumulada de la operativa en cuentas fondeadas, como si fuera una sola cuenta: cada setup suma o resta su % del saldo." : "Resultado acumulado en R, sumando todas las cuentas desde el primer trade."}>
+        <Section title="Cuentas fondeadas" sub={sim ? "Rentabilidad acumulada de la operativa en cuentas fondeadas, como si fuera una sola cuenta: cada setup suma o resta su % del saldo." : "Resultado acumulado en R, sumando todas las cuentas desde el primer trade."}>
           <Card style={{ padding: '16px 12px 8px' }}>
             <ResponsiveContainer width="100%" height={240}>
               <AreaChart data={sim ? sim.points.map(p => ({ fecha: p.fecha, pnl: p.pct })) : equity}>
@@ -218,6 +242,33 @@ export default function Public() {
           )}
         </Section>
 
+        {/* Capital propio */}
+        {own && own.n > 0 && (
+          <Section title="Capital propio · cuenta real" sub={`Cuenta con dinero propio en ${own.broker || "un broker"}, fuera de las firmas. Se arriesga un % del saldo actual, así que el resultado compone.`}>
+            <div className="p-grid4">
+              <Stat label="Retorno" value={sgn(own.retPct) + '%'} sub={`${own.n} trades`} color={own.retPct >= 0 ? C.green : C.red} />
+              <Stat label="Resultado" value={sgn(own.m.rSum) + 'R'} sub={`expectativa ${own.m.avgR !== null ? sgn(own.m.avgR, 2) : '—'}R`} color={own.m.rSum >= 0 ? C.green : C.red} />
+              <Stat label="Win rate · PF" value={`${own.m.wr ?? '—'}% · ${own.m.pf ?? '—'}`} sub={`${own.m.w}W · ${own.m.l}L`} />
+              <Stat label="Caída máxima" value={own.maxDD + '%'} sub={own.avgRisk ? `riesgo medio ${own.avgRisk}% por trade` : undefined} color={C.amber} />
+            </div>
+            <Card style={{ marginTop: 12, padding: '16px 12px 8px' }}>
+              <ResponsiveContainer width="100%" height={180}>
+                <AreaChart data={own.points}>
+                  <defs><linearGradient id="gOwn" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.green} stopOpacity={0.3} /><stop offset="95%" stopColor={C.green} stopOpacity={0} /></linearGradient></defs>
+                  <XAxis dataKey="fecha" tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                  <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + '%'} />
+                  <Tooltip contentStyle={tip} formatter={v => [sgn(v) + '%', 'Retorno acumulado']} labelStyle={{ color: C.green }} />
+                  <Area type="monotone" dataKey="pct" stroke={C.green} strokeWidth={2.2} fill="url(#gOwn)" dot={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </Card>
+            <div style={{ fontSize: 11.5, color: C.mute, marginTop: 10, lineHeight: 1.6 }}>
+              Calculado con el registro de operaciones, neto de comisiones (sin swaps).
+              {ownLink && <> Verificable en <a href={ownLink} target="_blank" rel="noreferrer" style={{ color: C.blueL }}>Myfxbook ↗</a>.</>}
+            </div>
+          </Section>
+        )}
+
         {/* Calidad */}
         <Section title="Calidad del método">
           <div className="p-grid3">
@@ -259,33 +310,6 @@ export default function Public() {
             </div>
             <div style={{ fontSize: 11.5, color: C.mute, marginTop: 10, lineHeight: 1.6 }}>
               La ventaja se concentra en los setups que cumplen el plan completo; el resto de operaciones resta. Nota: en los primeros meses la clasificación del plan se asignó manualmente, por lo que esta comparación sobrestima la diferencia.
-            </div>
-          </Section>
-        )}
-
-        {/* Capital propio */}
-        {own && own.n > 0 && (
-          <Section title="Capital propio" sub="Cuenta real con dinero propio, fuera de las firmas. El resultado compone porque se arriesga un % del saldo actual.">
-            <div className="p-grid4">
-              <Stat label="Retorno" value={sgn(own.retPct) + '%'} sub={`${own.n} trades`} color={own.retPct >= 0 ? C.green : C.red} />
-              <Stat label="Resultado" value={sgn(own.m.rSum) + 'R'} sub={`expectativa ${own.m.avgR !== null ? sgn(own.m.avgR, 2) : '—'}R`} color={own.m.rSum >= 0 ? C.green : C.red} />
-              <Stat label="Win rate · PF" value={`${own.m.wr ?? '—'}% · ${own.m.pf ?? '—'}`} sub={`${own.m.w}W · ${own.m.l}L`} />
-              <Stat label="Caída máxima" value={own.maxDD + '%'} sub={own.avgRisk ? `riesgo medio ${own.avgRisk}% por trade` : undefined} color={C.amber} />
-            </div>
-            <Card style={{ marginTop: 12, padding: '16px 12px 8px' }}>
-              <ResponsiveContainer width="100%" height={180}>
-                <AreaChart data={own.points}>
-                  <defs><linearGradient id="gOwn" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.green} stopOpacity={0.3} /><stop offset="95%" stopColor={C.green} stopOpacity={0} /></linearGradient></defs>
-                  <XAxis dataKey="fecha" tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 9, fill: C.mute }} tickLine={false} axisLine={false} tickFormatter={v => sgn(v, 0) + '%'} />
-                  <Tooltip contentStyle={tip} formatter={v => [sgn(v) + '%', 'Retorno acumulado']} labelStyle={{ color: C.green }} />
-                  <Area type="monotone" dataKey="pct" stroke={C.green} strokeWidth={2.2} fill="url(#gOwn)" dot={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </Card>
-            <div style={{ fontSize: 11.5, color: C.mute, marginTop: 10, lineHeight: 1.6 }}>
-              Estimado a partir del registro de operaciones (sin comisiones ni swaps).
-              {ownLink && <> Verificable en <a href={ownLink} target="_blank" rel="noreferrer" style={{ color: C.blueL }}>Myfxbook ↗</a>.</>}
             </div>
           </Section>
         )}
