@@ -3,14 +3,14 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { fechaToInput, inputToFecha, isRealFecha, isFutureFecha } from '../lib/metrics'
 import { fetchMoves } from '../lib/mercados'
 import Movimientos from '../components/Movimientos'
-import { fetchCrypto, saveCrypto, deleteCrypto, saveCryptoSettings, cIsOpen, cPnl, cResult, cStats, cByPeriod, cCurve, cMaxDD, cCapital, cSort, feeEstimado } from '../lib/cripto'
+import { fetchCrypto, saveCrypto, deleteCrypto, saveCryptoSettings, cIsOpen, cPnl, cResult, cStats, cByPeriod, cCurve, cMaxDD, cCapital, cSort, feeEstimado, salidasOf, precioPromedio } from '../lib/cripto'
 
 const tip = { background: '#1A2235', border: '1px solid #2A3A52', borderRadius: 8, fontSize: 11, color: '#E2E8F0' }
 const tone = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--text3)'
 const pc = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'
 const todayStr = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` }
 const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', par: 'BTC/USDT', exchange: '', mercado: 'Spot', direccion: 'Long', apalancamiento: '1', cantidad: '', precio_in: '', precio_out: '', stop: '', fees: '', resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
+const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', par: 'BTC/USDT', exchange: '', mercado: 'Spot', direccion: 'Long', apalancamiento: '1', cantidad: '', precio_in: '', precio_out: '', stop: '', fees: '', salidas: [], resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
 const resColor = r => r === 'Win' ? 'var(--green)' : r === 'Loss' ? 'var(--red)' : r === 'Breakeven' ? 'var(--amber)' : 'var(--accent2)'
 
 function Chips({ opts, value, onChange }) { return <div className="chip-group">{opts.map(o => <button type="button" key={o} className={`chip ${value === o ? 'active-blue' : ''}`} onClick={() => onChange(o)}>{o}</button>)}</div> }
@@ -42,10 +42,14 @@ export default function CriptoPage({ ctx }) {
   const hoy = sumFrom(dayStart), sem = sumFrom(monday), mes = sumFrom(monthStart)
   const pctAt = (v, d) => cap ? pc(cap.pctDe(v, d)) : null
 
+  const withSal = x => { const sal = (x.salidas || []).filter(r => +r.precio > 0 && +r.cantidad > 0); return sal.length ? { ...x, salidas: sal, precio_out: String(precioPromedio(sal)) } : x }
   const feeOf = x => x.fees !== '' && x.fees != null ? +x.fees : feeEstimado(x, data.settings.fee_pct)
-  const prev = f ? cPnl({ ...f, fees: feeOf(f) }) : null
+  const prev = f ? cPnl(withSal({ ...f, fees: feeOf(withSal(f)) })) : null
   const set = (k, v) => setF(p => ({ ...p, [k]: v, ...(k === 'mercado' && v === 'Spot' ? { apalancamiento: '1', direccion: 'Long' } : {}) }))
   const submit = async () => {
+    const g = withSal(f)
+    const salQ = (g.salidas || []).reduce((a, r) => a + +r.cantidad, 0)
+    if (salQ && Math.abs(salQ - +f.cantidad) > 1e-9) return toast(`Las salidas suman ${salQ} y la posición es ${f.cantidad}`, 'err')
     if (!isRealFecha(f.fecha) || isFutureFecha(f.fecha)) return toast('Fecha inválida o futura', 'err')
     if (!(+f.cantidad > 0)) return toast('Cantidad inválida', 'err')
     if (!(+f.precio_in > 0)) return toast('Falta el precio de entrada', 'err')
@@ -53,15 +57,15 @@ export default function CriptoPage({ ctx }) {
       id: f.id || Date.now(), fecha: f.fecha, hora_in: f.hora_in || null, hora_out: f.hora_out || null,
       par: (f.par || 'BTC/USDT').toUpperCase().trim(), exchange: f.exchange || null, mercado: f.mercado, direccion: f.direccion,
       apalancamiento: +f.apalancamiento || 1, cantidad: +f.cantidad, precio_in: +f.precio_in,
-      precio_out: f.precio_out === '' ? null : +f.precio_out, stop: f.stop === '' ? null : +f.stop,
-      fees: f.precio_out === '' ? (f.fees === '' ? 0 : +f.fees) : feeOf(f),
+      precio_out: g.precio_out === '' ? null : +g.precio_out, salidas: (g.salidas || []).length ? g.salidas.map(r => ({ precio: +r.precio, cantidad: +r.cantidad })) : null, stop: f.stop === '' ? null : +f.stop,
+      fees: g.precio_out === '' ? (f.fees === '' ? 0 : +f.fees) : feeOf(g),
       resultado: f.resultado, plan: f.plan || null, setup: f.setup || null, emo: f.emo || null, nota: f.nota || null
     }
     row.pnl = cIsOpen(row) ? null : +cPnl(row).neto.toFixed(2)
     try { await saveCrypto(userId, row); toast(cIsOpen(row) ? '✓ Posición abierta guardada' : `✓ ${cResult(row)}: ${money(row.pnl)}`, 'ok'); setF(null); load() }
     catch (e) { toast('No se pudo guardar: ' + e.message, 'err') }
   }
-  const edit = t => setF(Object.fromEntries(Object.entries({ ...EMPTY(), ...t }).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])))
+  const edit = t => setF({ ...Object.fromEntries(Object.entries({ ...EMPTY(), ...t }).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)])), salidas: salidasOf(t).map(x => ({ precio: String(x.precio), cantidad: String(x.cantidad) })) })
   const del = async t => { if (!window.confirm(`¿Borrar la operación del ${t.fecha} (${t.par})? No se puede deshacer.`)) return; try { await deleteCrypto(t.id); load() } catch (e) { toast(e.message, 'err') } }
   const saveCfg = async () => { try { await saveCryptoSettings(userId, cfg); toast('✓ Ajustes guardados', 'ok'); setShowCfg(false); load() } catch (e) { toast(e.message, 'err') } }
   const list = cSort(trades).reverse(), per = 25, pages = Math.max(1, Math.ceil(list.length / per)), vis = list.slice((page - 1) * per, page * per)
@@ -113,7 +117,19 @@ export default function CriptoPage({ ctx }) {
             {f.mercado === 'Futuros' && <F label="Apalancamiento (x)"><input className="fi" type="number" min="1" value={f.apalancamiento} onChange={e => set('apalancamiento', e.target.value)} /></F>}
             <F label="Cantidad (BTC)"><input className="fi" type="number" step="any" value={f.cantidad} onChange={e => set('cantidad', e.target.value)} placeholder="Ej. 0.015" /></F>
             <F label="Precio entrada"><input className="fi" type="number" step="any" value={f.precio_in} onChange={e => set('precio_in', e.target.value)} /></F>
-            <F label="Precio salida (vacío = abierta)"><input className="fi" type="number" step="any" value={f.precio_out} onChange={e => set('precio_out', e.target.value)} /></F>
+            <F label={f.salidas?.length ? 'Precio salida (promedio de parciales)' : 'Precio salida (vacío = abierta)'}><input className="fi" type="number" step="any" value={f.salidas?.length ? (precioPromedio(f.salidas.filter(r => +r.precio > 0 && +r.cantidad > 0)) ?? '') : f.precio_out} disabled={!!f.salidas?.length} onChange={e => set('precio_out', e.target.value)} /></F>
+            <F label="Salidas parciales" span>
+              {(f.salidas || []).map((r, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text3)', minWidth: 60 }}>Salida {i + 1}</span>
+                  <input className="fi" type="number" step="any" value={r.precio} placeholder="precio" onChange={e => setF(p => ({ ...p, salidas: p.salidas.map((x, j) => j === i ? { ...x, precio: e.target.value } : x) }))} style={{ width: 130 }} />
+                  <input className="fi" type="number" step="any" value={r.cantidad} placeholder="cantidad BTC" onChange={e => setF(p => ({ ...p, salidas: p.salidas.map((x, j) => j === i ? { ...x, cantidad: e.target.value } : x) }))} style={{ width: 130 }} />
+                  <button type="button" className="btn btn-sm" onClick={() => setF(p => ({ ...p, salidas: p.salidas.filter((_, j) => j !== i) }))}>✕</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-sm" onClick={() => setF(p => ({ ...p, salidas: [...(p.salidas || []), { precio: '', cantidad: '' }] }))}>+ Agregar salida parcial</button>
+              <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6 }}>Si cerraste en partes (ej. una parte en el TP parcial y el resto en BE), cargá cada salida con su cantidad. Deben sumar la cantidad total.</div>
+            </F>
             <F label="Stop loss"><input className="fi" type="number" step="any" value={f.stop} onChange={e => set('stop', e.target.value)} placeholder="opcional, para calcular R" /></F>
             <F label={`Fees totales (${cur})`}><input className="fi" type="number" step="any" value={f.fees} onChange={e => set('fees', e.target.value)} placeholder={`estimado ${money(feeEstimado(f, data.settings.fee_pct), false)}`} /></F>
             <F label="Resultado" span><Chips opts={['Auto', 'Win', 'Loss', 'Breakeven']} value={f.resultado} onChange={v => set('resultado', v)} /></F>
@@ -223,7 +239,7 @@ export default function CriptoPage({ ctx }) {
                   <td style={{ padding: '8px 10px' }}>{t.par}</td>
                   <td style={{ padding: '8px 10px' }}>{t.mercado} {t.direccion}{+t.apalancamiento > 1 ? ` x${t.apalancamiento}` : ''}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right' }}>{(+t.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 8 })}</td>
-                  <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{(+t.precio_in).toLocaleString('es-AR')} → {cIsOpen(t) ? '…' : (+t.precio_out).toLocaleString('es-AR')}</td>
+                  <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{(+t.precio_in).toLocaleString('es-AR')} → {cIsOpen(t) ? '…' : salidasOf(t).length ? salidasOf(t).map(x => (+x.precio).toLocaleString('es-AR')).join(' / ') : (+t.precio_out).toLocaleString('es-AR')}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{money(p.neto)}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right', color: tone(p.r) }}>{p.r !== null ? (p.r > 0 ? '+' : '') + p.r.toFixed(2) + 'R' : '—'}</td>
                   <td style={{ padding: '8px 10px', color: resColor(r), fontWeight: 600 }}>{r}</td>

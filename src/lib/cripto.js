@@ -22,6 +22,9 @@ export async function saveCryptoSettings(userId, s) {
   if (error) throw error
 }
 
+// Salidas parciales: [{ precio, cantidad }]. Si existen, el P&L se calcula salida por salida y precio_out es el promedio.
+export const salidasOf = t => { const s = typeof t.salidas === 'string' ? (() => { try { return JSON.parse(t.salidas) } catch { return null } })() : t.salidas; return Array.isArray(s) ? s.filter(x => +x.precio > 0 && +x.cantidad > 0) : [] }
+export const precioPromedio = sal => { const q = sal.reduce((a, x) => a + +x.cantidad, 0); return q ? sal.reduce((a, x) => a + +x.precio * +x.cantidad, 0) / q : null }
 export const cIsOpen = t => t.precio_out === null || t.precio_out === undefined || t.precio_out === ''
 export const feeEstimado = (t, pct) => Math.round(((+t.precio_in || 0) + (+t.precio_out || 0)) * (+t.cantidad || 0) * (pct || 0) / 100 * 100) / 100
 export function cPnl(t) {
@@ -30,7 +33,8 @@ export function cPnl(t) {
   const riesgo = t.stop !== null && t.stop !== undefined && t.stop !== '' ? Math.abs(pi - +t.stop) * q : null
   if (cIsOpen(t)) return { bruto: null, neto: null, nocional, margen, riesgo, r: null, retMargen: null }
   const dir = t.direccion === 'Short' ? -1 : 1
-  const bruto = (+t.precio_out - pi) * q * dir
+  const sal = salidasOf(t)
+  const bruto = sal.length ? sal.reduce((a, x) => a + (+x.precio - pi) * +x.cantidad * dir, 0) : (+t.precio_out - pi) * q * dir
   const neto = bruto - (+t.fees || 0)
   return { bruto, neto, nocional, margen, riesgo, r: riesgo ? neto / riesgo : null, retMargen: margen > 0 ? neto / margen * 100 : null, movPct: pi ? (+t.precio_out / pi - 1) * 100 * dir : null }
 }
