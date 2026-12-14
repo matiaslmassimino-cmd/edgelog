@@ -3,7 +3,7 @@ import WithdrawalForm from '../components/WithdrawalForm'
 import { isRealFecha, isFutureFecha, calcDayStatus, calcRiskBucket, calcPlanBreakdown, fmtR } from '../lib/metrics'
 
 const RISK_OPTS = ['0.5%', '1%', '1.5%', '2%', '2.5%', '3%']
-const RISK_OPTS_PERSONAL = ['5%', '10%', '15%', '20%']
+const RISK_OPTS_PERSONAL = ['0.5%', '1%', '1.5%', '2%', '3%', '4%', '5%', '6%', '7%', '8%', '9%', '10%', '12%', '15%', '18%', '20%', '25%', '30%']
 const EMO_OPTS = ['Calmo 😌', 'Ansioso 😰', 'FOMO 😬', 'Revenge 😤']
 const SOB_OPTS = ['No', 'Sí, lo frené ✓', 'Sí, cedí']
 // Checklist pre-trade. El plan se DERIVA de estos 3 chequeos (no se elige a mano):
@@ -227,6 +227,7 @@ export default function DiarioPage({ ctx }) {
                     <div key={cid} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 12, color: 'var(--text2)', minWidth: 110 }}>{a?.nombre}</span>
                       <ChipGroup opts={a?.type === 'personal' ? RISK_OPTS_PERSONAL : RISK_OPTS} value={String(f.risks[cid] || '') + (f.risks[cid] ? '%' : '')} onChange={v => setF(p => ({ ...p, risks: { ...p.risks, [cid]: v.replace('%', '') } }))} />
+                      {a?.type === 'personal' && <input className="fi" type="number" step="0.1" min="0.1" max="100" value={f.risks[cid] || ''} onChange={e => setF(p => ({ ...p, risks: { ...p.risks, [cid]: e.target.value } }))} placeholder="otro %" style={{ width: 90, padding: '6px 8px' }} />}
                     </div>
                   )
                 })}
