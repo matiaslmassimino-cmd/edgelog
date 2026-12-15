@@ -3,7 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { fechaToInput, inputToFecha, isRealFecha, isFutureFecha } from '../lib/metrics'
 import Movimientos from '../components/Movimientos'
 import { fetchMoves } from '../lib/mercados'
-import { optCapital, costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
+import { fechaRes, optCapital, costosDeMontos, fetchOpt, saveOpt, deleteOpt, saveOptSettings, calcPnl, resultOf, isOpen, optStats, optByPeriod, optCurve, optMaxDD, horaBucket, tipoFromEspecie, comisionEstimada, sortOpt } from '../lib/opciones'
 
 const ars = (v, sign = true) => v === null || v === undefined || isNaN(v) ? '—' : (sign ? (v > 0 ? '+' : v < 0 ? '−' : '') : (v < 0 ? '−' : '')) + '$' + Math.abs(Math.round(v)).toLocaleString('es-AR')
 const pc = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'
@@ -68,9 +68,9 @@ export default function OpcionesPage({ ctx }) {
   const pd = s => { const [d, m, y] = s.split('/').map(Number); return new Date(y, m - 1, d) }
   const closed = trades.filter(t => !isOpen(t))
   const sumN = list => list.reduce((s, t) => s + calcPnl(t, lote).neto, 0)
-  const hoy = sumN(closed.filter(t => t.fecha === t0))
-  const sem = sumN(closed.filter(t => pd(t.fecha) >= monday))
-  const mes = sumN(closed.filter(t => { const d = pd(t.fecha); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() }))
+  const hoy = sumN(closed.filter(t => fechaRes(t) === t0))
+  const sem = sumN(closed.filter(t => pd(fechaRes(t)) >= monday))
+  const mes = sumN(closed.filter(t => { const d = pd(fechaRes(t)); return d && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() }))
   const pctCap = (v, date) => cap ? pc(cap.pctDe(v, date)) : null
   const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0)
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -84,7 +84,7 @@ export default function OpcionesPage({ ctx }) {
     if (!(+f.lotes > 0)) return toast('Cantidad de opciones inválida', 'err')
     if (f.prima_out !== '' && !(+f.prima_out >= 0)) return toast('Prima de salida inválida', 'err')
     const row = {
-      id: f.id || Date.now(), fecha: f.fecha, hora_in: f.hora_in || null, hora_out: f.hora_out || null,
+      id: f.id || Date.now(), fecha: f.fecha, hora_in: f.hora_in || null, hora_out: f.hora_out || null, fecha_out: f.fecha_out && f.fecha_out !== f.fecha ? f.fecha_out : null,
       especie: f.especie.toUpperCase().trim() || null, tipo: f.tipo, operacion: f.operacion,
       strike: f.strike === '' ? null : +f.strike, vencimiento: f.vencimiento || null, lotes: +f.lotes,
       prima_in: +f.prima_in, prima_out: f.prima_out === '' ? null : +f.prima_out,
@@ -136,6 +136,7 @@ export default function OpcionesPage({ ctx }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 }}>
             <F label="Fecha"><input className="fi" type="date" value={fechaToInput(f.fecha)} onChange={e => set('fecha', inputToFecha(e.target.value))} /></F>
             <F label="Hora entrada"><input className="fi" type="time" value={f.hora_in} onChange={e => set('hora_in', e.target.value)} /></F>
+            <F label="Fecha salida (si cerró otro día)"><input className="fi" type="date" value={fechaToInput(f.fecha_out || '')} onChange={e => set('fecha_out', e.target.value ? inputToFecha(e.target.value) : '')} /></F>
             <F label="Hora salida"><input className="fi" type="time" value={f.hora_out} onChange={e => set('hora_out', e.target.value)} /></F>
             <F label="Especie (ticker)"><input className="fi" value={f.especie} onChange={e => set('especie', e.target.value)} placeholder="Ej. GFGC7523DI" /></F>
             <F label="Tipo"><Chips opts={['Call', 'Put']} value={f.tipo} onChange={v => set('tipo', v)} /></F>
@@ -259,7 +260,7 @@ export default function OpcionesPage({ ctx }) {
                 const p = calcPnl(t, lote), r = resultOf(t, lote)
                 return (
                   <tr key={t.id} style={{ borderTop: '1px solid var(--border)' }}>
-                    <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>{t.fecha}</td>
+                    <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>{t.fecha}{t.fecha_out ? <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>cierre {t.fecha_out}</div> : null}</td>
                     <td style={{ padding: '8px 10px', color: 'var(--text3)', whiteSpace: 'nowrap' }}>{t.hora_in || '—'}{t.hora_out ? ` – ${t.hora_out}` : ''}</td>
                     <td style={{ padding: '8px 10px', color: 'var(--text)' }}>{t.especie || '—'} <span style={{ color: 'var(--text3)' }}>{t.tipo}</span></td>
                     <td style={{ padding: '8px 10px' }}>{t.operacion}</td>

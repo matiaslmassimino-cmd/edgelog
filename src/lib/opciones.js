@@ -59,7 +59,9 @@ export function resultOf(t, lote = 1) {
 }
 
 const dkey = f => { const d = parseFecha(f); return d ? d.getTime() : 0 }
-export const sortOpt = ts => [...ts].sort((a, b) => (dkey(a.fecha) - dkey(b.fecha)) || String(a.hora_in || '').localeCompare(String(b.hora_in || '')) || (a.id - b.id))
+// Fecha en que se realizó el resultado: la de salida si la posición se cerró otro día.
+export const fechaRes = t => t.fecha_out || t.fecha
+export const sortOpt = ts => [...ts].sort((a, b) => (dkey(fechaRes(a)) - dkey(fechaRes(b))) || String(a.hora_in || '').localeCompare(String(b.hora_in || '')) || (a.id - b.id))
 
 export function optStats(trades, lote = 1) {
   const cl = trades.filter(t => !isOpen(t)).map(t => ({ ...t, ...calcPnl(t, lote), res: resultOf(t, lote) }))
@@ -84,9 +86,9 @@ const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct
 export function optByPeriod(trades, lote, by = 'month') {
   const m = new Map()
   trades.filter(t => !isOpen(t)).forEach(t => {
-    const d = parseFecha(t.fecha); if (!d) return
+    const d = parseFecha(fechaRes(t)); if (!d) return
     let k, label
-    if (by === 'day') { k = d.getTime(); label = t.fecha.slice(0, 5) }
+    if (by === 'day') { k = d.getTime(); label = fechaRes(t).slice(0, 5) }
     else if (by === 'week') { const x = new Date(d); x.setDate(d.getDate() - ((d.getDay() + 6) % 7)); k = x.getTime(); label = `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}` }
     else { k = d.getFullYear() * 100 + d.getMonth(); label = `${MES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` }
     const start = by === 'day' ? new Date(d) : by === 'week' ? (() => { const x = new Date(d); x.setDate(d.getDate() - ((d.getDay() + 6) % 7)); x.setHours(0, 0, 0, 0); return x })() : new Date(d.getFullYear(), d.getMonth(), 1)
@@ -98,7 +100,7 @@ export function optByPeriod(trades, lote, by = 'month') {
 
 export function optCurve(trades, lote) {
   let c = 0
-  return [{ x: 'Inicio', neto: 0 }].concat(sortOpt(trades.filter(t => !isOpen(t))).map(t => { c += calcPnl(t, lote).neto; return { x: t.fecha.slice(0, 5), neto: Math.round(c) } }))
+  return [{ x: 'Inicio', neto: 0 }].concat(sortOpt(trades.filter(t => !isOpen(t))).map(t => { c += calcPnl(t, lote).neto; return { x: fechaRes(t).slice(0, 5), neto: Math.round(c) } }))
 }
 
 export function optMaxDD(trades, lote) {
@@ -116,6 +118,6 @@ export const tipoFromEspecie = e => { const s = (e || '').toUpperCase().trim(); 
 
 // ── CAPITAL DE LA CUENTA ── (modelo común en mercados.js: saldo a una fecha + depósitos/retiros)
 export function optCapital(trades, settings, lote = 1, moves = []) {
-  const rows = trades.filter(t => !isOpen(t)).map(t => ({ fecha: t.fecha, neto: calcPnl(t, lote).neto }))
+  const rows = trades.filter(t => !isOpen(t)).map(t => ({ fecha: fechaRes(t), neto: calcPnl(t, lote).neto }))
   return capitalModel(rows, settings, moves)
 }
