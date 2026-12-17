@@ -88,7 +88,7 @@ export default function CapitalPropioPage({ ctx }) {
           </AreaChart>
         </ResponsiveContainer>
         <div style={{ fontSize: 11.5, color: 'var(--text3)', marginTop: 6, lineHeight: 1.6 }}>
-          El saldo es una estimación calculada con tus trades (no incluye comisiones, swaps ni depósitos/retiros). Compará con Myfxbook: si difieren, la diferencia son esos costos o un trade mal cargado.
+          El saldo es una estimación calculada con tus trades neto de las comisiones que cargues (no incluye swaps ni depósitos/retiros). Compará con Myfxbook: si difieren, la diferencia son esos costos o un trade mal cargado.
         </div>
       </div>
 
