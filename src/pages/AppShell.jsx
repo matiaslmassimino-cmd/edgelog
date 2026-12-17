@@ -34,7 +34,6 @@ const NAV = [
     { id: 'historial', icon: '▸', label: 'Historial' },
   ]},
   { group: 'Otros mercados', items: [
-    { id: 'opciones', icon: '◆', label: 'Opciones GGAL' },
     { id: 'cripto', icon: '₿', label: 'Cripto BTC' },
   ]},
   { group: 'Gestión', items: [
@@ -124,7 +123,7 @@ export default function AppShell({ session }) {
         {active === 'propio' && <CapitalPropioPage ctx={ctx} />}
         {active === 'resumen'     && <ResumenPage ctx={ctx} go={setActive} />}
         {active === 'reglas'      && <ReglasPage ctx={ctx} />}
-        {active === 'ajustes'     && <AjustesPage ctx={ctx} />}
+        {active === 'ajustes'     && <AjustesPage ctx={ctx} go={setActive} />}
       </main>
 
       <ToastContainer />

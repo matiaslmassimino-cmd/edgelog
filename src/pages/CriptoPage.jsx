@@ -10,7 +10,7 @@ const tone = v => v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--text3)'
 const pc = v => v === null || v === undefined || isNaN(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%'
 const todayStr = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` }
 const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
-const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', par: 'BTC/USDT', exchange: '', mercado: 'Spot', direccion: 'Long', apalancamiento: '1', cantidad: '', precio_in: '', precio_out: '', stop: '', fees: '', salidas: [], resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
+const EMPTY = () => ({ fecha: todayStr(), hora_in: nowHM(), hora_out: '', par: 'BTC/USDT', exchange: '', mercado: 'Spot', direccion: 'Long', apalancamiento: '1', margen: 'Aislado', cantidad: '', precio_in: '', precio_out: '', stop: '', fees: '', salidas: [], resultado: 'Auto', plan: '', setup: '', emo: '', nota: '' })
 const resColor = r => r === 'Win' ? 'var(--green)' : r === 'Loss' ? 'var(--red)' : r === 'Breakeven' ? 'var(--amber)' : 'var(--accent2)'
 
 function Chips({ opts, value, onChange }) { return <div className="chip-group">{opts.map(o => <button type="button" key={o} className={`chip ${value === o ? 'active-blue' : ''}`} onClick={() => onChange(o)}>{o}</button>)}</div> }
@@ -45,6 +45,16 @@ export default function CriptoPage({ ctx }) {
   const withSal = x => { const sal = (x.salidas || []).filter(r => +r.precio > 0 && +r.cantidad > 0); return sal.length ? { ...x, salidas: sal, precio_out: String(precioPromedio(sal)) } : x }
   const feeOf = x => x.fees !== '' && x.fees != null ? +x.fees : feeEstimado(x, data.settings.fee_pct)
   const prev = f ? cPnl(withSal({ ...f, fees: feeOf(withSal(f)) })) : null
+  // Riesgo de la operación sobre el saldo actual: hasta el stop; con margen aislado, nunca más que el margen.
+  const riskInfo = (() => {
+    if (!f || !cap || !(cap.saldo > 0) || !prev || !(prev.nocional > 0)) return null
+    const aislado = f.mercado === 'Futuros' && (f.margen || 'Aislado') === 'Aislado'
+    let usd = prev.riesgo, byMargin = false, noStop = false
+    if (usd === null) { if (!aislado) return null; usd = prev.margen; noStop = true; byMargin = true }
+    if (aislado && prev.margen < usd) { usd = prev.margen; byMargin = true }
+    const pct = usd / cap.saldo * 100
+    return { usd, pct, byMargin, noStop, level: pct > 20 ? 'stop' : pct > 10 ? 'warn' : 'ok' }
+  })()
   const set = (k, v) => setF(p => ({ ...p, [k]: v, ...(k === 'mercado' && v === 'Spot' ? { apalancamiento: '1', direccion: 'Long' } : {}) }))
   const submit = async () => {
     const g = withSal(f)
@@ -56,7 +66,7 @@ export default function CriptoPage({ ctx }) {
     const row = {
       id: f.id || Date.now(), fecha: f.fecha, hora_in: f.hora_in || null, hora_out: f.hora_out || null,
       par: (f.par || 'BTC/USDT').toUpperCase().trim(), exchange: f.exchange || null, mercado: f.mercado, direccion: f.direccion,
-      apalancamiento: +f.apalancamiento || 1, cantidad: +f.cantidad, precio_in: +f.precio_in,
+      apalancamiento: +f.apalancamiento || 1, margen: f.mercado === 'Futuros' ? (f.margen || 'Aislado') : null, cantidad: +f.cantidad, precio_in: +f.precio_in,
       precio_out: g.precio_out === '' ? null : +g.precio_out, salidas: (g.salidas || []).length ? g.salidas.map(r => ({ precio: +r.precio, cantidad: +r.cantidad })) : null, stop: f.stop === '' ? null : +f.stop,
       fees: g.precio_out === '' ? (f.fees === '' ? 0 : +f.fees) : feeOf(g),
       resultado: f.resultado, plan: f.plan || null, setup: f.setup || null, emo: f.emo || null, nota: f.nota || null
@@ -113,6 +123,7 @@ export default function CriptoPage({ ctx }) {
             <F label="Par"><input className="fi" value={f.par} onChange={e => set('par', e.target.value)} placeholder="BTC/USDT" /></F>
             <F label="Exchange"><input className="fi" value={f.exchange} onChange={e => set('exchange', e.target.value)} placeholder="Ej. Binance" /></F>
             <F label="Mercado"><Chips opts={['Spot', 'Futuros']} value={f.mercado} onChange={v => set('mercado', v)} /></F>
+            {f.mercado === 'Futuros' && <F label="Margen"><Chips opts={['Aislado', 'Cruzado']} value={f.margen || 'Aislado'} onChange={v => set('margen', v)} /></F>}
             <F label="Dirección"><Chips opts={f.mercado === 'Spot' ? ['Long'] : ['Long', 'Short']} value={f.direccion} onChange={v => set('direccion', v)} /></F>
             {f.mercado === 'Futuros' && <F label="Apalancamiento (x)"><input className="fi" type="number" min="1" value={f.apalancamiento} onChange={e => set('apalancamiento', e.target.value)} /></F>}
             <F label="Cantidad (BTC)"><input className="fi" type="number" step="any" value={f.cantidad} onChange={e => set('cantidad', e.target.value)} placeholder="Ej. 0.015" /></F>
@@ -138,6 +149,14 @@ export default function CriptoPage({ ctx }) {
             <F label="Setup"><input className="fi" value={f.setup} onChange={e => set('setup', e.target.value)} /></F>
             <F label="Nota" span><input className="fi" value={f.nota} onChange={e => set('nota', e.target.value)} /></F>
           </div>
+          {riskInfo && (
+            <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.6, background: riskInfo.level === 'stop' ? 'var(--red-bg)' : riskInfo.level === 'warn' ? 'var(--amber-bg)' : 'var(--green-bg)', color: riskInfo.level === 'stop' ? 'var(--red)' : riskInfo.level === 'warn' ? 'var(--amber)' : 'var(--green)' }}>
+              Arriesgás <b>{money(riskInfo.usd, false)}</b> = <b>{riskInfo.pct.toFixed(1)}%</b> de la cuenta{riskInfo.byMargin ? ' (margen aislado: lo máximo que podés perder es el margen)' : ''}.
+              {riskInfo.level === 'stop' ? ' Superás tu tope de 20% por operación.' : riskInfo.level === 'warn' ? ` Por encima de tu objetivo de 5–10%: aguantás unas ${Math.floor(100 / riskInfo.pct)} pérdidas seguidas.` : ` Dentro de tu objetivo: aguantás unas ${Math.floor(100 / riskInfo.pct)} pérdidas seguidas.`}
+              {riskInfo.noStop ? ' Sin stop cargado: el riesgo es todo el margen.' : ''}
+              {f.mercado === 'Futuros' && (f.margen || 'Aislado') === 'Cruzado' ? ' Con margen cruzado una liquidación puede llevarse toda la cuenta.' : ''}
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <div style={{ fontSize: 13, color: 'var(--text2)' }}>
               {prev && prev.neto !== null
@@ -237,7 +256,7 @@ export default function CriptoPage({ ctx }) {
                   <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>{t.fecha}</td>
                   <td style={{ padding: '8px 10px', color: 'var(--text3)', whiteSpace: 'nowrap' }}>{t.hora_in || '—'}{t.hora_out ? ` – ${t.hora_out}` : ''}</td>
                   <td style={{ padding: '8px 10px' }}>{t.par}</td>
-                  <td style={{ padding: '8px 10px' }}>{t.mercado} {t.direccion}{+t.apalancamiento > 1 ? ` x${t.apalancamiento}` : ''}</td>
+                  <td style={{ padding: '8px 10px' }}>{t.mercado} {t.direccion}{+t.apalancamiento > 1 ? ` x${t.apalancamiento}` : ''}{t.margen ? <span style={{ color: 'var(--text3)', fontSize: 11 }}> · {t.margen.toLowerCase()}</span> : null}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right' }}>{(+t.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 8 })}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>{(+t.precio_in).toLocaleString('es-AR')} → {cIsOpen(t) ? '…' : salidasOf(t).length ? salidasOf(t).map(x => (+x.precio).toLocaleString('es-AR')).join(' / ') : (+t.precio_out).toLocaleString('es-AR')}</td>
                   <td style={{ padding: '8px 10px', textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{money(p.neto)}</td>
