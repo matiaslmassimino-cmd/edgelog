@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { calcMetrics, calcMaxDD, pnlSinceLastWD, pnlTotal } from '../lib/metrics'
+import { calcMetrics, calcMaxDD, pnlSinceLastWD, pnlTotal, calcPersonalSummary } from '../lib/metrics'
 
 const STATUS = {
   active:    { label: '● Activa',     bg: 'var(--green-bg)',  color: 'var(--green)',  border: 'var(--green-border)' },
@@ -52,7 +52,8 @@ export default function CuentasPage({ ctx }) {
     const g = calcMetrics(te)
     const isF = a.type === 'funded'
     const isP = a.type === 'personal'
-    const pnlCur = isF ? pnlSinceLastWD(a.id, trades, withdrawals) : g.pnl
+    const own = isP ? calcPersonalSummary(trades, [a]) : null
+    const pnlCur = isP ? (own?.retPct ?? 0) : isF ? pnlSinceLastWD(a.id, trades, withdrawals) : g.pnl
     const pnlHist = isF ? pnlTotal(a.id, trades) : g.pnl
     const cap = a.capital || 0
     const obj = isF ? (a.dd || 5) : (a.objetivo || 8)
@@ -75,7 +76,7 @@ export default function CuentasPage({ ctx }) {
                 <span style={{ padding: '2px 7px', borderRadius: 4, background: st.bg, color: st.color, border: `1px solid ${st.border}`, fontSize: 9.5, fontWeight: 600 }}>{st.label}</span>
                 <span style={{ padding: '2px 7px', borderRadius: 4, background: isF ? 'var(--gold-bg)' : 'var(--amber-bg)', color: isF ? 'var(--gold)' : 'var(--amber)', border: `1px solid ${isF ? 'var(--gold-border)' : 'var(--amber-border)'}`, fontSize: 9.5, fontWeight: 600 }}>{isP ? 'Capital propio' : isF ? 'Fondeada' : a.fase || 'Challenge'}</span>
               </div>
-              <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>{isP ? `${a.firma} · capital inicial $${cap.toLocaleString()}${a.nota ? ' · Myfxbook vinculado' : ''}` : `${a.firma} · $${cap.toLocaleString()} · ${isF ? `Split ${a.split}` : `Obj ${a.objetivo}%`} · DD máx ${a.dd}%`}</div>
+              <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>{isP ? `${a.firma} · capital inicial $${cap.toLocaleString('es-AR')}${a.nota ? ' · Myfxbook vinculado' : ''}` : `${a.firma} · $${cap.toLocaleString('es-AR')} · ${isF ? `Split ${a.split}` : `Obj ${a.objetivo}%`} · DD máx ${a.dd}%`}</div>
               {(parent || child) && (
                 <div style={{ fontSize: 10, color: 'var(--accent2)', marginTop: 3, fontWeight: 500 }}>
                   {parent && <span>← {parent.nombre}</span>}{parent && child && ' → '}{!parent && child && '→ '}{child && <span>{child.nombre}</span>}
@@ -114,7 +115,7 @@ export default function CuentasPage({ ctx }) {
           <div style={{ marginTop: 10, padding: '10px 14px', background: 'var(--red-bg)', border: '1px solid var(--red-border)', borderRadius: 9 }}>
             <div style={{ fontSize: 12.5, color: 'var(--red)', marginBottom: 8, fontWeight: 500 }}>
               {confirmAction === 'delete' ? `¿Eliminar ${a.nombre}? Esta acción es irreversible.`
-                : confirmAction === 'perdida' ? `¿Marcar ${a.nombre} como perdida? El capital ($${cap.toLocaleString()}) se descontará del activo.`
+                : confirmAction === 'perdida' ? `¿Marcar ${a.nombre} como perdida? El capital ($${cap.toLocaleString('es-AR')}) se descontará del activo.`
                 : `¿Marcar ${a.nombre} como completada?`}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { calcSimulatedAccount, calcPeriodReturns, calcPeriodStats, calcFundedGrowth, scopeAccounts, isClosed, fmtR } from '../lib/metrics'
 import { pct, usd, usdPlain, tone, toneBg } from '../components/Pct'
@@ -84,7 +84,7 @@ export default function RendimientoPage({ ctx }) {
             <thead><tr><th style={{ ...TH, textAlign: 'left' }}>Período</th><th style={TH}>Resultado</th><th style={TH}>Capital operando</th><th style={TH}>Ops</th><th style={TH}>W / L / BE</th><th style={TH}>En R</th></tr></thead>
             <tbody>
               {[...months].reverse().map(m => (
-                <>
+                <Fragment key={m.key}>
                   <tr key={m.key} style={{ borderTop: '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setOpen(o => ({ ...o, [m.key]: !o[m.key] }))}>
                     <td style={{ ...TD, textAlign: 'left', color: 'var(--text)', fontWeight: 600 }}>{open[m.key] ? '▾' : '▸'} {m.label}{m.current && <span style={{ fontSize: 10, color: 'var(--accent2)', marginLeft: 6 }}>en curso</span>}</td>
                     <Cell v={m.pct} sub={m.usd} />
@@ -101,7 +101,7 @@ export default function RendimientoPage({ ctx }) {
                       <td style={{ ...TD, color: 'var(--text3)' }}>{fmtR(w.r, 1)}</td>
                     </tr>
                   ))}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>
