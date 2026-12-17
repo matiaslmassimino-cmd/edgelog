@@ -95,7 +95,7 @@ export function optByPeriod(trades, lote, by = 'month') {
     if (!m.has(k)) m.set(k, { key: k, label, start, list: [] })
     m.get(k).list.push(t)
   })
-  return [...m.values()].sort((a, b) => a.key - b.key).map(p => ({ ...p, ...optStats(p.list, lote) }))
+  return [...m.values()].sort((a, b) => a.key - b.key).map(p => ({ ...p, end: (() => { const e = new Date(p.start); if (by === 'day') return e; if (by === 'week') { e.setDate(e.getDate() + 6); return e } return new Date(e.getFullYear(), e.getMonth() + 1, 0) })(), ...optStats(p.list, lote) }))
 }
 
 export function optCurve(trades, lote) {

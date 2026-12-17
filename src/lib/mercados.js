@@ -36,13 +36,18 @@ export function capitalModel(rows, settings, moves = []) {
   const saldoAl = date => inicial + upTo(rows, net, d => d < date) + upTo(moves, mv, d => d <= date)
   const depositos = all(moves.filter(m => m.tipo !== 'Retiro').map(m => +m.monto || 0))
   const retiros = all(moves.filter(m => m.tipo === 'Retiro').map(m => +m.monto || 0))
-  // Rentabilidad total encadenando cada día (time-weighted): no la distorsionan depósitos ni retiros.
-  const days = [...new Set(rows.map(r => dOf(r)?.getTime()).filter(Boolean))].sort((a, b) => a - b)
-  let f = 1
-  days.forEach(t => { const b = saldoAl(new Date(t)); const n = all(rows.filter(r => dOf(r)?.getTime() === t).map(net)); if (b > 0) f *= 1 + n / b })
+  // Rentabilidad total = resultado neto ÷ todo lo que aportaste (capital inicial + depósitos).
+  // Es la medida más clara para una cuenta propia: los retiros no la tocan y no se "pierde el 100%"
+  // por haber retirado antes las ganancias.
+  const aportado = inicial + depositos
+  // % de un período = resultado ÷ (saldo al empezar + depósitos hechos dentro del período).
+  const depEntre = (from, to) => upTo(moves.filter(m => m.tipo !== 'Retiro'), m => +m.monto || 0, d => d > from && d <= to)
   return {
-    ref, refFecha: settings.capital_fecha, inicial, saldo, saldoAl, depositos, retiros, flujo,
-    retTotal: (f - 1) * 100,
-    pctDe: (v, date) => { const b = date ? saldoAl(date) : inicial; return b > 0 ? v / b * 100 : null }
+    ref, refFecha: settings.capital_fecha, inicial, saldo, saldoAl, depositos, retiros, flujo, aportado,
+    retTotal: aportado > 0 ? neto / aportado * 100 : null,
+    pctDe: (v, from, to) => {
+      const b = from ? saldoAl(from) + depEntre(from, to || new Date(8640000000000)) : aportado
+      return b > aportado * 0.01 && b > 0 ? v / b * 100 : null
+    }
   }
 }

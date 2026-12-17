@@ -71,7 +71,7 @@ export function cByPeriod(trades, by = 'month') {
     if (!m.has(k)) m.set(k, { key: k, label, start, list: [] })
     m.get(k).list.push(t)
   })
-  return [...m.values()].sort((a, b) => a.key - b.key).map(p => ({ ...p, ...cStats(p.list) }))
+  return [...m.values()].sort((a, b) => a.key - b.key).map(p => ({ ...p, end: (() => { const e = new Date(p.start); if (by === 'day') return e; if (by === 'week') { e.setDate(e.getDate() + 6); return e } return new Date(e.getFullYear(), e.getMonth() + 1, 0) })(), ...cStats(p.list) }))
 }
 const dk = f => (parseFecha(f) || new Date(0)).getTime()
 export const cSort = ts => [...ts].sort((a, b) => (dk(a.fecha) - dk(b.fecha)) || String(a.hora_in || '').localeCompare(String(b.hora_in || '')) || (a.id - b.id))

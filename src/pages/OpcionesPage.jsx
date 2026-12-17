@@ -71,7 +71,7 @@ export default function OpcionesPage({ ctx }) {
   const hoy = sumN(closed.filter(t => fechaRes(t) === t0))
   const sem = sumN(closed.filter(t => pd(fechaRes(t)) >= monday))
   const mes = sumN(closed.filter(t => { const d = pd(fechaRes(t)); return d && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() }))
-  const pctCap = (v, date) => cap ? pc(cap.pctDe(v, date)) : null
+  const pctCap = (v, date, to) => cap ? pc(cap.pctDe(v, date, to)) : null
   const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0)
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
@@ -169,7 +169,7 @@ export default function OpcionesPage({ ctx }) {
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
         <div className="kpi dark"><div className="kl">Capital operando</div><div className="kv">{cap ? ars(cap.saldo, false) : '—'}</div><div className="ks">{cap ? `saldo estimado${cap.flujo ? ` · movimientos ${ars(cap.flujo)}` : ''}` : 'cargá el saldo en ⚙ Ajustes'}</div></div>
-        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{cap ? `${pc(cap.retTotal)} de rentabilidad (descontando depósitos y retiros)` : 'cargá el saldo para ver el %'}</div></div>
+        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv">{ars(st.neto)}</div><div className="ks">{cap ? `${pc(cap.retTotal)} sobre lo aportado (capital + depósitos)` : 'cargá el saldo para ver el %'}</div></div>
         <div className="kpi"><div className="kl">Hoy</div><div className="kv" style={{ color: tone(hoy) }}>{ars(hoy)}</div><div className="ks">{pctCap(hoy, dayStart) || ' '}</div></div>
         <div className="kpi"><div className="kl">Esta semana</div><div className="kv" style={{ color: tone(sem) }}>{ars(sem)}</div><div className="ks">{pctCap(sem, monday) || ' '}</div></div>
         <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ color: tone(mes) }}>{ars(mes)}</div><div className="ks">{pctCap(mes, monthStart) || ' '}</div></div>
@@ -223,7 +223,7 @@ export default function OpcionesPage({ ctx }) {
                   <tr key={p.key} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: '8px', color: 'var(--text)' }}>{by === 'week' ? 'Semana ' : ''}{p.label}</td>
                     <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{ars(p.neto)}</td>
-                    {cap ? <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto) }}>{pctCap(p.neto, p.start)}</td> : null}
+                    {cap ? <td style={{ padding: '8px', textAlign: 'right', color: tone(p.neto) }}>{pctCap(p.neto, p.start, p.end)}</td> : null}
                     <td style={{ padding: '8px', textAlign: 'right' }}>{p.n}</td>
                     <td style={{ padding: '8px', textAlign: 'right', color: 'var(--text2)' }}>{p.w} / {p.l} / {p.be}</td>
                     <td style={{ padding: '8px', textAlign: 'right' }}>{p.wr ?? '—'}%</td>
