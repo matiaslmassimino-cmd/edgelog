@@ -68,7 +68,7 @@ function DisciplinePanel({ f, trades, allTrades, accounts, profile }) {
     if (!acc || !rp) return
     if (acc.type === 'personal') {
       const usd = (acc.capital || 0) * rp / 100
-      items.push({ level: rp > 20 ? 'stop' : rp > 15 ? 'warn' : 'ok', text: `${acc.nombre} (capital propio): arriesgás ${rp}% — si toca SL perdés ~${rp}% del saldo (~$${usd.toFixed(0)} sobre el capital inicial). Es una cuenta real: no cuenta en las métricas de firmas.` })
+      items.push({ level: rp > 20 ? 'stop' : rp > 10 ? 'warn' : 'ok', text: `${acc.nombre} (capital propio): arriesgás ${rp}% — si toca SL perdés ~$${usd.toFixed(0)}. ${rp > 20 ? 'Superás tu tope de 20% por operación.' : rp > 10 ? 'Por encima de tu objetivo de 5–10%: aguantás unas ' + Math.floor(100 / rp) + ' pérdidas seguidas, no 10.' : 'Dentro de tu objetivo: aguantás unas ' + Math.floor(100 / rp) + ' pérdidas seguidas.'}` })
     } else if (rp >= 2.5) {
       const b = calcRiskBucket(trades, 2.5)
       items.push({ level: 'stop', text: `${acc.nombre}: riesgo ${rp}%. En tus datos, los trades a 2.5% o más suman ${b.w} ganados y ${b.l} perdidos (${fmtR(b.avgR, 2)} por trade).` })
