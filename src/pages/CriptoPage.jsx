@@ -40,7 +40,7 @@ export default function CriptoPage({ ctx }) {
   const closed = trades.filter(t => !cIsOpen(t)), open = trades.filter(cIsOpen)
   const sumFrom = d0 => closed.filter(t => pd(t.fecha) >= d0).reduce((s, t) => s + cPnl(t).neto, 0)
   const hoy = sumFrom(dayStart), sem = sumFrom(monday), mes = sumFrom(monthStart)
-  const pctAt = (v, d) => cap ? pc(cap.pctDe(v, d)) : null
+  const pctAt = (v, d, to) => cap ? pc(cap.pctDe(v, d, to)) : null
 
   const withSal = x => { const sal = (x.salidas || []).filter(r => +r.precio > 0 && +r.cantidad > 0); return sal.length ? { ...x, salidas: sal, precio_out: String(precioPromedio(sal)) } : x }
   const feeOf = x => x.fees !== '' && x.fees != null ? +x.fees : feeEstimado(x, data.settings.fee_pct)
@@ -151,7 +151,7 @@ export default function CriptoPage({ ctx }) {
 
       <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
         <div className="kpi dark"><div className="kl">Capital operando</div><div className="kv" style={{ fontSize: 22 }}>{cap ? money(cap.saldo, false) : '—'}</div><div className="ks">{cap ? `saldo estimado${cap.flujo ? ` · movimientos ${money(cap.flujo)}` : ''}` : 'cargá el saldo en ⚙ Ajustes'}</div></div>
-        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv" style={{ fontSize: 22 }}>{money(st.neto)}</div><div className="ks">{cap ? `${pc(cap.retTotal)} de rentabilidad` : `${st.n} operaciones`}</div></div>
+        <div className="kpi gold"><div className="kl">Resultado neto</div><div className="kv" style={{ fontSize: 22 }}>{money(st.neto)}</div><div className="ks">{cap ? `${pc(cap.retTotal)} sobre lo aportado` : `${st.n} operaciones`}</div></div>
         <div className="kpi"><div className="kl">Hoy</div><div className="kv" style={{ fontSize: 22, color: tone(hoy) }}>{money(hoy)}</div><div className="ks">{pctAt(hoy, dayStart) || ' '}</div></div>
         <div className="kpi"><div className="kl">Esta semana</div><div className="kv" style={{ fontSize: 22, color: tone(sem) }}>{money(sem)}</div><div className="ks">{pctAt(sem, monday) || ' '}</div></div>
         <div className="kpi"><div className="kl">Este mes</div><div className="kv" style={{ fontSize: 22, color: tone(mes) }}>{money(mes)}</div><div className="ks">{pctAt(mes, monthStart) || ' '}</div></div>
@@ -201,7 +201,7 @@ export default function CriptoPage({ ctx }) {
                   <tr key={p.key} style={{ borderTop: '1px solid var(--border)' }}>
                     <td style={{ padding: 8 }}>{p.label}</td>
                     <td style={{ padding: 8, textAlign: 'right', color: tone(p.neto), fontWeight: 600 }}>{money(p.neto)}</td>
-                    {cap ? <td style={{ padding: 8, textAlign: 'right', color: tone(p.neto) }}>{pctAt(p.neto, p.start)}</td> : null}
+                    {cap ? <td style={{ padding: 8, textAlign: 'right', color: tone(p.neto) }}>{pctAt(p.neto, p.start, p.end)}</td> : null}
                     <td style={{ padding: 8, textAlign: 'right' }}>{p.n}</td>
                     <td style={{ padding: 8, textAlign: 'right', color: 'var(--text2)' }}>{p.w} / {p.l} / {p.be}</td>
                     <td style={{ padding: 8, textAlign: 'right' }}>{p.wr !== null ? p.wr + '%' : '—'}</td>
