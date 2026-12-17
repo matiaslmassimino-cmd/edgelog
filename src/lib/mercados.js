@@ -32,7 +32,8 @@ export function capitalModel(rows, settings, moves = []) {
   const all = list => list.reduce((s, x) => s + x, 0)
   const neto = all(rows.map(net)), flujo = all(moves.map(mv))
   const saldo = inicial + neto + flujo
-  const saldoAl = date => inicial + upTo(rows, net, d => d < date) + upTo(moves, mv, d => d < date)
+  // Un depósito o retiro del mismo día cuenta antes de operar (se deposita para operar ese día).
+  const saldoAl = date => inicial + upTo(rows, net, d => d < date) + upTo(moves, mv, d => d <= date)
   const depositos = all(moves.filter(m => m.tipo !== 'Retiro').map(m => +m.monto || 0))
   const retiros = all(moves.filter(m => m.tipo === 'Retiro').map(m => +m.monto || 0))
   // Rentabilidad total encadenando cada día (time-weighted): no la distorsionan depósitos ni retiros.
