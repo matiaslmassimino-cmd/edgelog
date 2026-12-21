@@ -26,10 +26,11 @@ export async function saveTrade(userId, trade) {
   const chk = {}
   ;['chk_estructura', 'chk_confirmacion', 'chk_liquidez_fvg'].forEach(k => { if (typeof trade[k] === 'boolean') chk[k] = trade[k] })
   if (trade.setup_id) chk.setup_id = String(trade.setup_id)
+  if (trade.entrada) chk.entrada = String(trade.entrada)
   if (trade.comision !== undefined && trade.comision !== null && trade.comision !== '') chk.comision = parseFloat(trade.comision) || 0
   let { error } = await supabase.from('trades').upsert({ ...row, ...chk })
   // Si la migración todavía no se corrió, la columna no existe: se guarda igual sin el checklist.
-  if (error && Object.keys(chk).length && (error.code === 'PGRST204' || /chk_|setup_id|comision/.test(error.message || ''))) {
+  if (error && Object.keys(chk).length && (error.code === 'PGRST204' || /chk_|setup_id|comision|entrada/.test(error.message || ''))) {
     ;({ error } = await supabase.from('trades').upsert(row))
   }
   if (error) throw error
