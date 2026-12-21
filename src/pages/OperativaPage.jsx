@@ -45,7 +45,7 @@ export default function OperativaPage({ ctx }) {
   const { trades, accounts } = ctx
   const [scope, setScope] = useState('all')
   const fundedIds = new Set(accounts.filter(a => a.type === 'funded').map(a => String(a.id)))
-  const ts = scope === 'funded' ? trades.filter(t => fundedIds.has(String(t.cid))) : scope === 'challenge' ? trades.filter(t => !fundedIds.has(String(t.cid))) : trades
+  const ts = scope === 'personal' ? (ctx.personalTrades || []) : scope === 'funded' ? trades.filter(t => fundedIds.has(String(t.cid))) : scope === 'challenge' ? trades.filter(t => !fundedIds.has(String(t.cid))) : trades
   const order = (rows, keys) => keys.map(k => rows.find(r => r.key === k)).filter(Boolean)
 
   // Nº de setup dentro del día (1º, 2º, 3º o más), con cada trade etiquetado por el orden de su setup.
@@ -57,6 +57,7 @@ export default function OperativaPage({ ctx }) {
   const dir = order(groupStats(ts, t => t.direccion === 'Compra' ? 'Compra' : t.direccion === 'Venta' ? 'Venta' : 'Sin dato'), ['Compra', 'Venta', 'Sin dato'])
   const risk = order(groupStats(ts, t => riskBand(riskOf(t))), ['Hasta 1%', '1,1% – 1,5%', '1,6% – 2%', 'Más de 2%', 'Sin dato'])
   const emo = groupStats(ts, t => (t.emo && t.emo !== '—') ? t.emo : 'Sin dato').sort((a, b) => b.n - a.n)
+  const entrada = groupStats(ts, t => t.entrada || 'Sin dato').sort((a, b) => b.n - a.n)
   const sob = groupStats(ts, t => (t.sob && t.sob !== '—') ? t.sob : 'Sin dato').sort((a, b) => b.n - a.n)
   const dia = order(groupStats(ts, t => { const d = parseFecha(t.fecha); return d ? DIAS[d.getDay()] : 'Sin dato' }), ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'])
 
@@ -67,7 +68,7 @@ export default function OperativaPage({ ctx }) {
         <div className="page-sub">Qué condiciones te hacen ganar y cuáles te hacen perder. "Por trade" = cuánto ganás o perdés en promedio por operación si arriesgás 1% de la cuenta.</div>
       </div>
       <div className="chip-group" style={{ marginBottom: 12 }}>
-        {[['all', 'Todas'], ['funded', 'Fondeadas'], ['challenge', 'Challenges']].map(([v, l]) => (
+        {[['all', 'Prop firms'], ['funded', 'Fondeadas'], ['challenge', 'Challenges'], ['personal', 'Capital propio']].map(([v, l]) => (
           <button key={v} className={`chip ${scope === v ? 'active-blue' : ''}`} onClick={() => setScope(v)}>{l}</button>
         ))}
       </div>
@@ -78,6 +79,7 @@ export default function OperativaPage({ ctx }) {
       <Table title="Según el día de la semana" rows={dia} />
       <Table title="Según el estado emocional" rows={emo} />
       <Table title="¿Sobreoperé?" rows={sob} />
+      <Table title="Según el tipo de entrada" rows={entrada} note="FVG = entrada dentro de un fair value gap · Liquidación = entrada después de que el precio liquida un máximo o mínimo. Se registra desde el 21/12/2026." />
     </div>
   )
 }

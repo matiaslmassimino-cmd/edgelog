@@ -47,7 +47,7 @@ function ChipGroup({ opts, value, onChange }) {
 }
 
 const today = () => new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-const EMPTY = { fecha: today(), cids: [], risks: {}, par: 'EURUSD', tmp: '2m', rr: '', rrReal: '', nota: '', resultado: '', direccion: '', parciales: 'No — full target', plan: '', chkEst: false, chkConf: false, chkLiq: false, emo: '', sob: 'No' }
+const EMPTY = { fecha: today(), cids: [], risks: {}, par: 'EURUSD', tmp: '2m', rr: '', rrReal: '', nota: '', resultado: '', direccion: '', parciales: 'No — full target', plan: '', chkEst: false, chkConf: false, chkLiq: false, emo: '', sob: 'No', entrada: '' }
 // Riesgo por defecto de una cuenta según tu regla (fondeada / challenge)
 const defRisk = (acc, profile) => String(acc?.type === 'personal' ? (parseFloat(profile?.risk_personal) || 10) : acc?.type === 'funded' ? (parseFloat(profile?.risk_funded) || 1) : (parseFloat(profile?.risk_challenge) || 2))
 
@@ -150,7 +150,7 @@ export default function DiarioPage({ ctx }) {
           direccion: f.direccion || '—', r_pnl: rPnl,
           plan: planFromChecks(f),
           chk_estructura: !!f.chkEst, chk_confirmacion: !!f.chkConf, chk_liquidez_fvg: !!f.chkLiq,
-          emo: f.emo?.split(' ')[0] || '—', sob: f.sob || '—',
+          emo: f.emo?.split(' ')[0] || '—', sob: f.sob || '—', ...(f.entrada ? { entrada: f.entrada } : {}),
           par: f.par, tmp: f.tmp, nota: f.nota
         })
       }
@@ -245,6 +245,7 @@ export default function DiarioPage({ ctx }) {
                 </div>
                 <div style={{ fontSize: 11, color: '#8AA09E', marginTop: 6 }}>Plan resultante: <b>{planFromChecks(f)}</b> ({CHECKS.filter(c => f[c.key]).length}/3)</div>
               </div>
+              <div className="fg"><label className="fl">Tipo de entrada</label><ChipGroup opts={['FVG', 'Liquidación de máx/mín']} value={f.entrada} onChange={v => setF(p => ({ ...p, entrada: p.entrada === v ? '' : v }))} /></div>
               <div className="fg"><label className="fl">Estado emocional</label><ChipGroup opts={EMO_OPTS} value={f.emo} onChange={v => setF(p => ({ ...p, emo: v }))} /></div>
               <div className="fg"><label className="fl">¿Sobreoperé?</label><ChipGroup opts={SOB_OPTS} value={f.sob} onChange={v => setF(p => ({ ...p, sob: v }))} /></div>
             </div>
