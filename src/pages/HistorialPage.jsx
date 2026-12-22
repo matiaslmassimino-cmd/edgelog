@@ -56,7 +56,7 @@ export default function HistorialPage({ ctx }) {
     setEdit({
       id: t.id, fecha: t.fecha || '', cid: String(t.cid || ''), resultado: t.resultado || 'Loss',
       risk: t.risk || '', rr_real: t.rr_real ?? '', plan: t.plan || '—', direccion: t.direccion || '—',
-      emo: t.emo || '—', sob: t.sob || '—', nota: t.nota || '',
+      emo: t.emo || '—', sob: t.sob || '—', entrada: t.entrada || '—', nota: t.nota || '',
       _orig: { resultado: t.resultado, risk: t.risk, rr_real: t.rr_real }
     })
   }
@@ -74,7 +74,7 @@ export default function HistorialPage({ ctx }) {
     const changedR = e.resultado !== o.resultado || e.risk !== o.risk || String(e.rr_real) !== String(o.rr_real ?? '')
     const updates = {
       fecha: e.fecha, resultado: e.resultado, risk: e.risk, rp, rr_real: rr,
-      plan: e.plan, direccion: e.direccion, emo: e.emo, sob: e.sob, nota: e.nota
+      plan: e.plan, direccion: e.direccion, emo: e.emo, sob: e.sob, entrada: e.entrada === '—' ? null : e.entrada, nota: e.nota
     }
     if (acc) Object.assign(updates, { cid: String(acc.id), c_nombre: acc.nombre, c_tipo: acc.type, firma: acc.firma || '' })
     // El P&L en % solo se recalcula si cambió resultado, riesgo o R:R (si no, se respeta el valor cargado).
@@ -224,6 +224,8 @@ export default function HistorialPage({ ctx }) {
                 {[...new Set(['100% exacto', 'Parcialmente', 'No cumplía', edit.plan])].map(r => <option key={r}>{r}</option>)}</select></label>
               <label style={lbl}>Emoción<select style={sel} value={edit.emo} onChange={e => setEdit(p => ({ ...p, emo: e.target.value }))}>
                 {[...new Set(['—', 'Calmo', 'Ansioso', 'FOMO', 'Revenge', edit.emo])].map(r => <option key={r}>{r}</option>)}</select></label>
+              <label style={lbl}>Tipo de entrada<select style={sel} value={edit.entrada} onChange={e => setEdit(p => ({ ...p, entrada: e.target.value }))}>
+                {['—', 'FVG', 'Liquidación de máx/mín'].map(r => <option key={r}>{r}</option>)}</select></label>
             </div>
             <label style={{ ...lbl, marginTop: 10 }}>Nota<textarea style={{ ...sel, width: '100%', minHeight: 60 }} value={edit.nota} onChange={e => setEdit(p => ({ ...p, nota: e.target.value }))} /></label>
             <div className="modal-actions">
